@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import GlintCore
 
 typealias ViewState<Value> = SwiftUI.State<Value>
 
@@ -118,7 +119,10 @@ struct WindowDragArea: NSViewRepresentable {
         override func mouseDragged(with event: NSEvent) {
             guard let window, let drag else { return }
             let pointer = window.convertPoint(toScreen: event.locationInWindow)
-            window.setFrameOrigin(NSPoint(x: drag.x + pointer.x - drag.pointer.x, y: drag.top + pointer.y - drag.pointer.y - window.frame.height))
+            var frame = window.frame
+            frame.origin = NSPoint(x: drag.x + pointer.x - drag.pointer.x, y: drag.top + pointer.y - drag.pointer.y - frame.height)
+            let area = ScreenCoordinates.screen(at: pointer).visibleFrame
+            window.setFrame(GlintPanel.accessibleFrame(frame, in: area), display: true)
         }
         override func mouseUp(with event: NSEvent) { drag = nil }
     }
@@ -148,7 +152,7 @@ struct WindowWidthHandle: NSViewRepresentable {
         override func mouseDragged(with event: NSEvent) {
             guard let window, let drag else { return }
             var frame = window.frame
-            frame.size.width = min(window.maxSize.width, max(window.minSize.width, drag.width + window.convertPoint(toScreen: event.locationInWindow).x - drag.pointerX))
+            frame.size.width = min(AppSettings.windowWidthRange.upperBound, max(AppSettings.windowWidthRange.lowerBound, drag.width + window.convertPoint(toScreen: event.locationInWindow).x - drag.pointerX))
             frame.origin.y = drag.top - frame.height
             window.setFrame(frame, display: true)
         }

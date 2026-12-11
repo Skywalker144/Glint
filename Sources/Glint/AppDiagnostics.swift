@@ -85,7 +85,11 @@ enum AppDiagnostics {
                     try snapshot(resizeWindow, at: output.appendingPathComponent("translator-resize-\(Int(width)).png"))
                 }
             }
+            guard let narrowDrag = NSEvent.mouseEvent(with: .leftMouseDragged, location: NSPoint(x: 10, y: 60), modifierFlags: [], timestamp: 0, windowNumber: resizeWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { throw GlintError.message("无法建立宽度限制检查") }
+            handle.mouseDragged(with: narrowDrag)
+            guard resizeWindow.frame.width == AppSettings.windowWidthRange.lowerBound else { throw GlintError.message("翻译窗口宽度低于最小值") }
             handle.mouseUp(with: down)
+            try await Task.sleep(for: .milliseconds(200))
             let resizeFrame = resizeWindow.frame
             let screen = resizeWindow.screen ?? ScreenCoordinates.screen(at: NSEvent.mouseLocation)
             var offscreenFrame = resizeFrame

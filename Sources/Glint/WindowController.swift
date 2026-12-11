@@ -10,6 +10,13 @@ final class GlintPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         allowsOffscreen ? frameRect : super.constrainFrameRect(frameRect, to: screen)
     }
+    static func accessibleFrame(_ frame: NSRect, in area: NSRect) -> NSRect {
+        var result = frame
+        result.origin.x = min(max(frame.minX, area.minX), max(area.minX, area.maxX - frame.width))
+        let top = min(max(frame.maxY, area.minY + 30), area.maxY)
+        result.origin.y = top - frame.height
+        return result
+    }
     override func cancelOperation(_ sender: Any?) { onEscape() }
     override func performClose(_ sender: Any?) { onEscape() }
     override func keyDown(with event: NSEvent) {
@@ -47,9 +54,12 @@ final class GlintWindowController: NSObject, NSWindowDelegate {
         let hosting = NSHostingView(rootView: root.frame(maxWidth: .infinity, minHeight: translator ? 0 : nil, maxHeight: .infinity, alignment: translator ? .top : .center))
         hosting.sizingOptions = []; hosting.autoresizingMask = [.width, .height]
         window.contentView = hosting
-        window.minSize = translator ? CGSize(width: 360, height: 100) : CGSize(width: resizable ? 480 : size.width, height: 360)
-        window.maxSize = translator ? CGSize(width: 820, height: TranslatorLayout.maximumHeight) : CGSize(width: resizable ? 1600 : size.width, height: 1000)
-        if translator { window.center() }
+        window.minSize = translator ? CGSize(width: AppSettings.windowWidthRange.lowerBound, height: 100) : CGSize(width: resizable ? 480 : size.width, height: 360)
+        window.maxSize = translator ? CGSize(width: AppSettings.windowWidthRange.upperBound, height: TranslatorLayout.maximumHeight) : CGSize(width: resizable ? 1600 : size.width, height: 1000)
+        if translator {
+            window.center()
+            NotificationCenter.default.addObserver(self, selector: #selector(screenParametersChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        }
     }
     func show(nearCursor: Bool = false) {
         let area = ScreenCoordinates.screen(at: NSEvent.mouseLocation).visibleFrame
@@ -60,7 +70,21 @@ final class GlintWindowController: NSObject, NSWindowDelegate {
         } else if !window.isVisible && !pinned() {
             window.setFrameOrigin(CGPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
         }
+        if translator { restoreAccessibleFrame() }
         NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); window.makeMain()
+    }
+    @objc private func screenParametersChanged() { restoreAccessibleFrame() }
+    private func restoreAccessibleFrame() {
+        let frame = window.frame
+        let screen = NSScreen.screens.max { left, right in
+            let a = left.visibleFrame.intersection(frame)
+            let b = right.visibleFrame.intersection(frame)
+            return (a.isNull ? 0 : a.width * a.height) < (b.isNull ? 0 : b.width * b.height)
+        }
+        let area = screen.flatMap { $0.visibleFrame.intersects(frame) ? $0.visibleFrame : nil }
+            ?? ScreenCoordinates.screen(at: NSEvent.mouseLocation).visibleFrame
+        let accessible = GlintPanel.accessibleFrame(frame, in: area)
+        if accessible != frame { window.setFrame(accessible, display: true) }
     }
     func hide() { window.orderOut(nil) }
     func fitHeight(_ value: CGFloat) {

@@ -361,6 +361,51 @@ struct TranslatorLayoutTests {
         controller.window.close()
     }
 
+    @Test func widthDragClampsToUsableRange() throws {
+        _ = NSApplication.shared
+        let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".cache/width-limit-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let model = AppModel(store: try LocalStore(directory: directory))
+        let controller = GlintWindowController(title: "Test", size: CGSize(width: 420, height: 150), translator: true, root: TranslatorView(model: model))
+        defer { controller.window.close() }
+        controller.window.contentView!.layoutSubtreeIfNeeded()
+        let handle = try #require(descendants(of: controller.window.contentView!, type: WindowWidthHandle.Handle.self).first)
+        let down = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 417, y: 70), modifierFlags: [], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        controller.window.minSize = .zero
+        handle.mouseDown(with: down)
+        let drag = try #require(NSEvent.mouseEvent(with: .leftMouseDragged, location: NSPoint(x: 10, y: 70), modifierFlags: [], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        handle.mouseDragged(with: drag)
+        #expect(controller.window.frame.width == 360)
+    }
+
+    @Test func accessibleFrameKeepsDragAreaOnScreen() {
+        let area = NSRect(x: -1000, y: 50, width: 1000, height: 700)
+        let size = NSSize(width: 420, height: 600)
+        for origin in [NSPoint(x: -1300, y: 500), NSPoint(x: -100, y: 500), NSPoint(x: -800, y: 700), NSPoint(x: -800, y: -1000)] {
+            let frame = GlintPanel.accessibleFrame(NSRect(origin: origin, size: size), in: area)
+            #expect(frame.minX >= area.minX)
+            #expect(frame.maxX <= area.maxX)
+            #expect(frame.maxY <= area.maxY)
+            #expect(frame.maxY >= area.minY + 30)
+            #expect(frame.size == size)
+        }
+    }
+
+    @Test func pinnedWindowRestoresAccessibleHeader() throws {
+        _ = NSApplication.shared
+        let screen = try #require(NSScreen.main)
+        let controller = GlintWindowController(title: "Test", size: CGSize(width: 420, height: 300), translator: true, root: Color.clear)
+        defer { controller.window.close() }
+        controller.pinned = { true }
+        controller.window.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX - 200, y: screen.visibleFrame.maxY - 100))
+        controller.show()
+        let frame = controller.window.frame
+        #expect(NSScreen.screens.contains { screen in
+            let area = screen.visibleFrame
+            return frame.minX >= area.minX && frame.maxX <= area.maxX && frame.maxY <= area.maxY && frame.maxY >= area.minY + 30
+        })
+    }
+
     @Test func translatorDisablesNativeEdgeResizingAndAllowsOffscreenFrames() throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.main)

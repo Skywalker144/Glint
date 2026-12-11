@@ -126,6 +126,7 @@ public struct PopupOptions: Codable, Equatable, Sendable {
 }
 
 public struct AppSettings: Codable, Equatable, Sendable {
+    public static let windowWidthRange: ClosedRange<Double> = 360...820
     public var engine = "google"
     public var launchAtLogin = false
     public var selectionPopup = true
@@ -158,7 +159,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         selectionPopupOptions.normalize()
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? pinned
         hideTrayIcon = try c.decodeIfPresent(Bool.self, forKey: .hideTrayIcon) ?? hideTrayIcon
-        windowWidth = min(820, max(360, try c.decodeIfPresent(Double.self, forKey: .windowWidth) ?? windowWidth))
+        windowWidth = min(Self.windowWidthRange.upperBound, max(Self.windowWidthRange.lowerBound, try c.decodeIfPresent(Double.self, forKey: .windowWidth) ?? windowWidth))
         windowX = try c.decodeIfPresent(Double.self, forKey: .windowX)
         windowY = try c.decodeIfPresent(Double.self, forKey: .windowY)
         proxy = try c.decodeIfPresent(ProxySettings.self, forKey: .proxy) ?? proxy
