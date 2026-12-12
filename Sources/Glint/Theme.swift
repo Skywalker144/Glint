@@ -26,6 +26,8 @@ enum Theme {
 
 enum TranslatorLayout {
     static let maximumHeight: CGFloat = 600
+    static let dragAreaHeight: CGFloat = 24
+    @MainActor static var minimumVisibleHeight: CGFloat { InputHeightHandle.thickness + dragAreaHeight }
     static let inset: CGFloat = 10
     static let widthHandleWidth: CGFloat = 6
     static let resultInset: CGFloat = 15

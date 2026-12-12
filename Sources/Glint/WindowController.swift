@@ -10,10 +10,19 @@ final class GlintPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         allowsOffscreen ? frameRect : super.constrainFrameRect(frameRect, to: screen)
     }
+    static func preferredVisibleFrame(for frame: NSRect, among areas: [NSRect]) -> NSRect? {
+        let header = frame.divided(atDistance: TranslatorLayout.minimumVisibleHeight, from: .maxYEdge).slice
+        func overlap(_ area: NSRect) -> (CGFloat, CGFloat) {
+            let visibleHeader = area.intersection(header)
+            let visibleWindow = area.intersection(frame)
+            return (visibleHeader.width * visibleHeader.height, visibleWindow.width * visibleWindow.height)
+        }
+        return areas.filter { $0.intersects(frame) }.max { overlap($0) < overlap($1) }
+    }
     static func accessibleFrame(_ frame: NSRect, in area: NSRect) -> NSRect {
         var result = frame
         result.origin.x = min(max(frame.minX, area.minX), max(area.minX, area.maxX - frame.width))
-        let top = min(max(frame.maxY, area.minY + 30), area.maxY)
+        let top = min(max(frame.maxY, area.minY + TranslatorLayout.minimumVisibleHeight), area.maxY)
         result.origin.y = top - frame.height
         return result
     }
@@ -76,12 +85,7 @@ final class GlintWindowController: NSObject, NSWindowDelegate {
     @objc private func screenParametersChanged() { restoreAccessibleFrame() }
     private func restoreAccessibleFrame() {
         let frame = window.frame
-        let screen = NSScreen.screens.max { left, right in
-            let a = left.visibleFrame.intersection(frame)
-            let b = right.visibleFrame.intersection(frame)
-            return (a.isNull ? 0 : a.width * a.height) < (b.isNull ? 0 : b.width * b.height)
-        }
-        let area = screen.flatMap { $0.visibleFrame.intersects(frame) ? $0.visibleFrame : nil }
+        let area = GlintPanel.preferredVisibleFrame(for: frame, among: NSScreen.screens.map(\.visibleFrame))
             ?? ScreenCoordinates.screen(at: NSEvent.mouseLocation).visibleFrame
         let accessible = GlintPanel.accessibleFrame(frame, in: area)
         if accessible != frame { window.setFrame(accessible, display: true) }

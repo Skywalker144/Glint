@@ -17,7 +17,7 @@ struct TranslatorView: View {
                     HStack(spacing: 6) {
                         Image(nsImage: MenuBarIcon.image).resizable().renderingMode(.template).foregroundStyle(Theme.text)
                             .frame(width: 16, height: 16).frame(width: 24, height: 24, alignment: .leading).accessibilityHidden(true)
-                        WindowDragArea().frame(height: 24).frame(maxWidth: .infinity)
+                        WindowDragArea().frame(height: TranslatorLayout.dragAreaHeight).frame(maxWidth: .infinity)
                         IconButton(symbol: "chevron.left", label: "上一条历史 (⌘[)") { model.browseHistory(older: true) }
                             .disabled(!model.canBrowseOlder).keyboardShortcut("[", modifiers: .command)
                         IconButton(symbol: "chevron.right", label: "下一条历史 (⌘])") { model.browseHistory(older: false) }

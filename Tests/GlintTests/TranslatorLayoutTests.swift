@@ -391,6 +391,26 @@ struct TranslatorLayoutTests {
         }
     }
 
+    @Test func stackedDisplaysKeepPinnedWindowOnTheScreenWithItsToolbar() {
+        let upper = NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let lower = NSRect(x: 0, y: -800, width: 1280, height: 780)
+        let frame = NSRect(x: 100, y: -520, width: 420, height: 600)
+        for screens in [[upper, lower], [lower, upper]] {
+            #expect(GlintPanel.preferredVisibleFrame(for: frame, among: screens) == upper)
+        }
+        #expect(GlintPanel.preferredVisibleFrame(for: frame, among: [lower]) == lower)
+        #expect(GlintPanel.preferredVisibleFrame(for: frame.offsetBy(dx: 1400, dy: 0), among: [upper, lower]) == nil)
+    }
+
+    @Test func missingToolbarFallsBackToTheLargestVisibleWindowPortion() {
+        let left = NSRect(x: -1000, y: 0, width: 1000, height: 800)
+        let right = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        let frame = NSRect(x: -100, y: 600, width: 420, height: 300)
+        for screens in [[left, right], [right, left]] {
+            #expect(GlintPanel.preferredVisibleFrame(for: frame, among: screens) == right)
+        }
+    }
+
     @Test func pinnedWindowRestoresAccessibleHeader() throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.main)
