@@ -27,7 +27,6 @@ enum Theme {
 enum TranslatorLayout {
     static let maximumHeight: CGFloat = 600
     static let dragAreaHeight: CGFloat = 24
-    @MainActor static var minimumVisibleHeight: CGFloat { InputHeightHandle.thickness + dragAreaHeight }
     static let inset: CGFloat = 10
     static let widthHandleWidth: CGFloat = 6
     static let resultInset: CGFloat = 15
@@ -115,16 +114,15 @@ struct WindowDragArea: NSViewRepresentable {
         private var drag: (x: CGFloat, top: CGFloat, pointer: NSPoint)?
         override func mouseDown(with event: NSEvent) {
             guard let window else { return }
-            guard (window as? GlintPanel)?.allowsOffscreen == true else { window.performDrag(with: event); return }
+            guard (window as? GlintPanel)?.isTranslator == true else { window.performDrag(with: event); return }
             drag = (window.frame.minX, window.frame.maxY, window.convertPoint(toScreen: event.locationInWindow))
         }
         override func mouseDragged(with event: NSEvent) {
-            guard let window, let drag else { return }
+            guard let window = window as? GlintPanel, let drag else { return }
             let pointer = window.convertPoint(toScreen: event.locationInWindow)
             var frame = window.frame
             frame.origin = NSPoint(x: drag.x + pointer.x - drag.pointer.x, y: drag.top + pointer.y - drag.pointer.y - frame.height)
-            let area = ScreenCoordinates.screen(at: pointer).visibleFrame
-            window.setFrame(GlintPanel.accessibleFrame(frame, in: area), display: true)
+            window.place(frame, on: ScreenCoordinates.screen(at: pointer))
         }
         override func mouseUp(with event: NSEvent) { drag = nil }
     }
@@ -152,11 +150,11 @@ struct WindowWidthHandle: NSViewRepresentable {
             drag = (window.frame.width, window.convertPoint(toScreen: event.locationInWindow).x, window.frame.maxY)
         }
         override func mouseDragged(with event: NSEvent) {
-            guard let window, let drag else { return }
+            guard let window = window as? GlintPanel, let drag else { return }
             var frame = window.frame
             frame.size.width = min(AppSettings.windowWidthRange.upperBound, max(AppSettings.windowWidthRange.lowerBound, drag.width + window.convertPoint(toScreen: event.locationInWindow).x - drag.pointerX))
             frame.origin.y = drag.top - frame.height
-            window.setFrame(frame, display: true)
+            window.place(frame, on: window.screen)
         }
         override func mouseUp(with event: NSEvent) { drag = nil }
     }

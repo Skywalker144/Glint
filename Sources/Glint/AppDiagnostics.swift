@@ -91,15 +91,23 @@ enum AppDiagnostics {
             handle.mouseUp(with: down)
             try await Task.sleep(for: .milliseconds(200))
             let resizeFrame = resizeWindow.frame
-            let screen = resizeWindow.screen ?? ScreenCoordinates.screen(at: NSEvent.mouseLocation)
-            var offscreenFrame = resizeFrame
-            offscreenFrame.origin.y = (screen.visibleFrame.minY - resizeFrame.height / 2).rounded()
-            resizeWindow.setFrame(offscreenFrame, display: true)
-            delegate.translator.show()
-            try await Task.sleep(for: .milliseconds(150))
-            guard resizeWindow.frame == offscreenFrame,
-                  resizeWindow.constrainFrameRect(offscreenFrame, to: screen) == offscreenFrame else { throw GlintError.message("翻译窗底边无法越出屏幕 frame=\(resizeWindow.frame), expected=\(offscreenFrame)") }
-            resizeWindow.setFrame(resizeFrame, display: true)
+            guard let toolbar = descendants(of: resizeRoot, type: WindowDragArea.DragView.self).first else { throw GlintError.message("缺少顶栏拖动区") }
+            for screen in NSScreen.screens {
+                let area = screen.visibleFrame
+                let start = toolbar.convert(NSPoint(x: toolbar.bounds.midX, y: toolbar.bounds.midY), to: nil)
+                let end = resizeWindow.convertPoint(fromScreen: NSPoint(x: area.midX, y: area.minY + 3))
+                guard let press = NSEvent.mouseEvent(with: .leftMouseDown, location: start, modifierFlags: [], timestamp: 0, windowNumber: resizeWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
+                      let move = NSEvent.mouseEvent(with: .leftMouseDragged, location: end, modifierFlags: [], timestamp: 0, windowNumber: resizeWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { throw GlintError.message("无法建立跨屏拖动事件") }
+                toolbar.mouseDown(with: press)
+                toolbar.mouseDragged(with: move)
+                toolbar.mouseUp(with: move)
+                let placed = resizeWindow.frame
+                delegate.translator.hide()
+                delegate.translator.show()
+                try await Task.sleep(for: .milliseconds(150))
+                guard area.contains(placed), placed.minY == area.minY, resizeWindow.frame == placed else { throw GlintError.message("翻译浮窗未留在目标屏幕 frame=\(resizeWindow.frame), placed=\(placed), area=\(area)") }
+            }
+            resizeWindow.place(resizeFrame)
             NSApp.appearance = NSAppearance(named: .darkAqua)
             let translator = delegate.translator!
             translator.window.setContentSize(CGSize(width: 420, height: translator.window.frame.height))
@@ -181,7 +189,7 @@ enum AppDiagnostics {
             guard delegate.translator.window.isVisible, delegate.translator.window.isMainWindow, delegate.translator.window.isKeyWindow else { throw GlintError.message("重译入口未将翻译窗置前") }
             let plain = NativeMarkdown.plainText("**普通译文**\n\n- [链接](https://example.com)\n\n`code`")
             guard plain.contains("普通译文"), plain.contains("链接"), !plain.contains("**"), !plain.contains("](https") else { throw GlintError.message("纯文本复制检查失败") }
-            try Data("原生窗口、三个宽度、深浅主题、原文光标与空行清空、自动高度与细滚动条、禁用原生边缘缩放、底边越界、横向拖动、词典、流式顶部保持与阅读位置、编辑失效与清空、富文本与公式、设置垂直缩放、标准关闭、重译显示、生词本方向键与词头去重、纯文本复制检查通过\n".utf8).write(to: output.appendingPathComponent("result.txt"))
+            try Data("原生窗口、三个宽度、深浅主题、原文光标与空行清空、自动高度与细滚动条、禁用原生边缘缩放、\(NSScreen.screens.count) 块屏幕的贴边拖动与固定位置恢复、横向拖动、词典、流式顶部保持与阅读位置、编辑失效与清空、富文本与公式、设置垂直缩放、标准关闭、重译显示、生词本方向键与词头去重、纯文本复制检查通过\n".utf8).write(to: output.appendingPathComponent("result.txt"))
             NSApp.terminate(nil)
         } catch {
             try? Data(error.localizedDescription.utf8).write(to: output.appendingPathComponent("failure.txt"))

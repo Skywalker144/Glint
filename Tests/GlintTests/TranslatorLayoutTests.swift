@@ -376,30 +376,62 @@ struct TranslatorLayoutTests {
         let drag = try #require(NSEvent.mouseEvent(with: .leftMouseDragged, location: NSPoint(x: 10, y: 70), modifierFlags: [], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         handle.mouseDragged(with: drag)
         #expect(controller.window.frame.width == 360)
+        handle.mouseUp(with: drag)
     }
 
-    @Test func accessibleFrameKeepsDragAreaOnScreen() {
+    @Test func resizeHandlesKeepWindowInsideCurrentScreen() throws {
+        _ = NSApplication.shared
+        let area = try #require(NSScreen.main).visibleFrame
+        let controller = GlintWindowController(title: "Test", size: CGSize(width: 420, height: 200), translator: true, root: Color.clear)
+        let window = controller.window
+        defer { window.close() }
+        window.setFrameOrigin(NSPoint(x: area.maxX - 430, y: area.maxY - 210))
+        let width = WindowWidthHandle.Handle()
+        let height = InputHeightHandle.Handle()
+        height.edge = .top
+        let root = try #require(window.contentView)
+        root.addSubview(width)
+        root.addSubview(height)
+        for (handle, offset) in [(width as NSView, NSPoint(x: 200, y: 0)), (height as NSView, NSPoint(x: 0, y: 180))] {
+            let down = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            let drag = try #require(NSEvent.mouseEvent(with: .leftMouseDragged, location: offset, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            handle.mouseDown(with: down)
+            handle.mouseDragged(with: drag)
+            handle.mouseUp(with: drag)
+            #expect(area.contains(window.frame))
+        }
+        #expect(window.frame.width == 620)
+        #expect(window.frame.maxY == area.maxY)
+    }
+
+    @Test func accessibleFrameKeepsWholeWindowOnScreen() {
         let area = NSRect(x: -1000, y: 50, width: 1000, height: 700)
         let size = NSSize(width: 420, height: 600)
         for origin in [NSPoint(x: -1300, y: 500), NSPoint(x: -100, y: 500), NSPoint(x: -800, y: 700), NSPoint(x: -800, y: -1000)] {
             let frame = GlintPanel.accessibleFrame(NSRect(origin: origin, size: size), in: area)
-            #expect(frame.minX >= area.minX)
-            #expect(frame.maxX <= area.maxX)
-            #expect(frame.maxY <= area.maxY)
-            #expect(frame.maxY >= area.minY + 30)
+            #expect(area.contains(frame))
             #expect(frame.size == size)
         }
     }
 
-    @Test func stackedDisplaysKeepPinnedWindowOnTheScreenWithItsToolbar() {
-        let upper = NSRect(x: 0, y: 0, width: 1280, height: 800)
-        let lower = NSRect(x: 0, y: -800, width: 1280, height: 780)
-        let frame = NSRect(x: 100, y: -520, width: 420, height: 600)
-        for screens in [[upper, lower], [lower, upper]] {
-            #expect(GlintPanel.preferredVisibleFrame(for: frame, among: screens) == upper)
+    @Test func stackedDisplaysRestoreWindowBelowMenuBarOnItsMainDisplay() throws {
+        let upper = NSRect(x: -228, y: 932, width: 1920, height: 1080)
+        let lower = NSRect(x: 0, y: 0, width: 1440, height: 902)
+        let side = NSRect(x: -1028, y: 1030, width: 800, height: 1280)
+        for height in [120.0, 188.0] {
+            let frame = NSRect(x: 751, y: 965 - height, width: 497, height: height)
+            for screens in [[upper, lower, side], [side, lower, upper]] {
+                let area = try #require(GlintPanel.preferredVisibleFrame(for: frame, among: screens))
+                #expect(area == lower)
+                let restored = GlintPanel.accessibleFrame(frame, in: area)
+                #expect(restored == NSRect(x: 751, y: 902 - height, width: 497, height: height))
+                #expect(GlintPanel.accessibleFrame(restored, in: area) == restored)
+            }
+            #expect(GlintPanel.preferredVisibleFrame(for: frame, among: [upper]) == upper)
+            #expect(GlintPanel.preferredVisibleFrame(for: frame, among: [side]) == nil)
         }
-        #expect(GlintPanel.preferredVisibleFrame(for: frame, among: [lower]) == lower)
-        #expect(GlintPanel.preferredVisibleFrame(for: frame.offsetBy(dx: 1400, dy: 0), among: [upper, lower]) == nil)
+        let wide = NSRect(x: -1040, y: 1000, width: 820, height: 600)
+        #expect(GlintPanel.accessibleFrame(wide, in: side) == NSRect(x: -1028, y: 1030, width: 800, height: 600))
     }
 
     @Test func missingToolbarFallsBackToTheLargestVisibleWindowPortion() {
@@ -411,7 +443,7 @@ struct TranslatorLayoutTests {
         }
     }
 
-    @Test func pinnedWindowRestoresAccessibleHeader() throws {
+    @Test func pinnedWindowRestoresWholeFrame() throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.main)
         let controller = GlintWindowController(title: "Test", size: CGSize(width: 420, height: 300), translator: true, root: Color.clear)
@@ -420,13 +452,10 @@ struct TranslatorLayoutTests {
         controller.window.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX - 200, y: screen.visibleFrame.maxY - 100))
         controller.show()
         let frame = controller.window.frame
-        #expect(NSScreen.screens.contains { screen in
-            let area = screen.visibleFrame
-            return frame.minX >= area.minX && frame.maxX <= area.maxX && frame.maxY <= area.maxY && frame.maxY >= area.minY + 30
-        })
+        #expect(NSScreen.screens.contains { $0.visibleFrame.contains(frame) })
     }
 
-    @Test func translatorDisablesNativeEdgeResizingAndAllowsOffscreenFrames() throws {
+    @Test func translatorDisablesNativeEdgeResizingAndConstrainsEveryEdge() throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.main)
         let controller = GlintWindowController(title: "Test", size: CGSize(width: 420, height: 300), translator: true, resizable: true, root: Color.clear)
@@ -439,14 +468,14 @@ struct TranslatorLayoutTests {
             NSPoint(x: screen.visibleFrame.minX + 100, y: screen.visibleFrame.maxY - 100)
         ] {
             let frame = NSRect(origin: origin, size: controller.window.frame.size)
-            #expect(controller.window.constrainFrameRect(frame, to: screen) == frame)
+            #expect(screen.visibleFrame.contains(controller.window.constrainFrameRect(frame, to: screen)))
         }
         let settings = GlintWindowController(title: "Settings", size: CGSize(width: 800, height: 650), resizable: true, root: Color.clear)
         defer { settings.window.close() }
         #expect(settings.window.styleMask.contains(.resizable))
     }
 
-    @Test func windowDragCanCrossScreenBottomWhileContentHeightChanges() async throws {
+    @Test func windowDragFollowsPointerAcrossDisplaysWhileContentHeightChanges() async throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.main)
         let controller = GlintWindowController(title: "Test", size: CGSize(width: 420, height: 150), translator: true, root: WindowDragArea().frame(height: 24))
@@ -465,14 +494,21 @@ struct TranslatorLayoutTests {
         let target = controller.window.convertPoint(fromScreen: NSPoint(x: pointer.x + 40, y: pointer.y - 160))
         let drag = try #require(NSEvent.mouseEvent(with: .leftMouseDragged, location: target, modifierFlags: [], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         handle.mouseDragged(with: drag)
-        handle.mouseUp(with: drag)
-        #expect(controller.window.frame.minY < screen.visibleFrame.minY)
+        #expect(controller.window.frame.minY == screen.visibleFrame.minY)
         #expect(controller.window.frame.height == 300)
-        #expect(abs(controller.window.frame.maxY - frame.maxY + 160) < 0.5)
         #expect(abs(controller.window.frame.minX - frame.minX - 40) < 0.5)
+        for display in NSScreen.screens {
+            let area = display.visibleFrame
+            let point = controller.window.convertPoint(fromScreen: NSPoint(x: area.midX, y: area.minY + 3))
+            let move = try #require(NSEvent.mouseEvent(with: .leftMouseDragged, location: point, modifierFlags: [], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            handle.mouseDragged(with: move)
+            #expect(area.contains(controller.window.frame))
+            #expect(controller.window.frame.minY == area.minY)
+        }
+        handle.mouseUp(with: drag)
     }
 
-    @Test func heightGrowthCanExtendBelowScreenAndPreservesTopEdge() async throws {
+    @Test func heightGrowthMovesUpOnlyWhenRequired() async throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.main)
         let controller = GlintWindowController(title: "Test", size: CGSize(width: 420, height: 150), translator: true, root: Color.clear)
@@ -480,26 +516,30 @@ struct TranslatorLayoutTests {
         let top = screen.visibleFrame.minY + 240
         controller.window.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX + 100, y: top - 150))
         for height in [180.0, 220.0, 260.0, 500.0, 720.0, 180.0] {
+            let expectedTop = max(controller.window.frame.maxY, screen.visibleFrame.minY + min(height, 600))
             controller.fitHeight(height)
             try await Task.sleep(for: .milliseconds(40))
-            #expect(abs(controller.window.frame.maxY - top) < 0.5)
+            #expect(abs(controller.window.frame.maxY - expectedTop) < 0.5)
+            #expect(screen.visibleFrame.contains(controller.window.frame))
             #expect(abs(controller.window.frame.height - min(height, 600)) < 0.5)
         }
     }
 
-    @Test func movingAndShowingPinnedWindowPreservesOffscreenPositionAndHeight() async throws {
+    @Test func movingAndShowingPinnedWindowKeepsHeightAndFitsOneDisplay() async throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.main)
         let controller = GlintWindowController(title: "Test", size: CGSize(width: 420, height: 500), translator: true, root: Color.clear)
         defer { controller.window.close() }
         controller.pinned = { true }
-        for space in [240.0, 520.0, 300.0] {
+        for space in [280.0, 520.0, 300.0] {
             let top = screen.visibleFrame.minY + space
             controller.window.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX + 100, y: top - controller.window.frame.height))
             controller.fitHeight(500)
             controller.show()
             try await Task.sleep(for: .milliseconds(40))
-            #expect(abs(controller.window.frame.maxY - top) < 0.5)
+            let expectedTop: CGFloat = max(top, screen.visibleFrame.minY + 500)
+            #expect(screen.visibleFrame.contains(controller.window.frame))
+            #expect(controller.window.frame.maxY == expectedTop)
             #expect(controller.window.frame.height == 500)
         }
     }
@@ -549,6 +589,7 @@ struct TranslatorLayoutTests {
         }
         controller.show()
         let top = controller.window.frame.maxY
+        let area = try #require(controller.window.screen).visibleFrame
         let maximumHeight: CGFloat = 600
         let root = try #require(controller.window.contentView)
         for _ in 0..<100 {
@@ -587,7 +628,8 @@ struct TranslatorLayoutTests {
             }
             try #require(rendered.string == model.output.trimmed)
             #expect(abs(result.frame.height - min(result.preferredHeight, maximumResultHeight)) < 0.5)
-            #expect(abs(controller.window.frame.maxY - top) < 0.5)
+            #expect(area.contains(controller.window.frame))
+            #expect(abs(controller.window.frame.maxY - max(top, area.minY + controller.window.frame.height)) < 0.5)
             #expect(controller.window.frame.height <= maximumHeight)
             #expect(root.bounds.contains(drag.convert(drag.bounds, to: nil)))
             #expect(root.bounds.contains(input.convert(input.bounds, to: nil)))

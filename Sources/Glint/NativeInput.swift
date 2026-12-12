@@ -114,10 +114,14 @@ struct InputHeightHandle: NSViewRepresentable {
             drag = (height, window.convertPoint(toScreen: event.locationInWindow).y, window.frame.maxY)
         }
         override func mouseDragged(with event: NSEvent) {
-            guard let window, let drag else { return }
+            guard let window = window as? GlintPanel, let drag else { return }
             let offset = window.convertPoint(toScreen: event.locationInWindow).y - drag.pointerY
             let next = min(TranslatorLayout.maximumHeight / 2, max(InputScrollView.minimumHeight, drag.height + (edge == .top ? offset : -offset)))
-            if edge == .top { window.setFrameOrigin(NSPoint(x: window.frame.minX, y: drag.top + next - drag.height - window.frame.height)) }
+            if edge == .top {
+                var frame = window.frame
+                frame.origin.y = drag.top + next - drag.height - frame.height
+                window.place(frame, on: window.screen)
+            }
             resize(next)
         }
         override func mouseUp(with event: NSEvent) { drag = nil }

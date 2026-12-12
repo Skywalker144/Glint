@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if model.settings.pinned, let x = model.settings.windowX, let y = model.settings.windowY {
                 let cocoa = ScreenCoordinates.cocoa(CGPoint(x: x, y: y))
                 let frame = CGRect(x: cocoa.x, y: cocoa.y - translator.window.frame.height, width: model.settings.windowWidth, height: translator.window.frame.height)
-                if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) { translator.window.setFrame(frame, display: false) }
+                translator.window.place(frame, display: false)
             }
             connectActions()
             buildMainMenu()
