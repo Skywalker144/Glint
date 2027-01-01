@@ -3,7 +3,7 @@ import SwiftUI
 
 struct AppIcon: View {
     static let image: NSImage = {
-        guard let url = Bundle.module.url(forResource: "AppIcon", withExtension: "pdf"),
+        guard let url = Bundle.module.url(forResource: "AppIcon", withExtension: "png"),
               let image = NSImage(contentsOf: url) else {
             fatalError("Missing app icon resource")
         }

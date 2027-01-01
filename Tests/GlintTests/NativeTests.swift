@@ -26,6 +26,15 @@ struct NativeTests {
             })
         }
     }
+    @Test func testAppIconRendersWithTransparentMargins() throws {
+        let image = AppIcon.image
+        var rect = NSRect(origin: .zero, size: image.size)
+        let cg = try #require(image.cgImage(forProposedRect: &rect, context: nil, hints: nil))
+        #expect(cg.width == 256 && cg.height == 256)
+        let bitmap = NSBitmapImageRep(cgImage: cg)
+        #expect((bitmap.colorAt(x: 0, y: 0)?.alphaComponent ?? 1) < 0.01)
+        #expect((bitmap.colorAt(x: cg.width / 2, y: cg.height / 2)?.alphaComponent ?? 0) > 0.99)
+    }
     @Test func testHotkeyAliasesAndKeys() {
         #expect(Hotkey.parse("Alt+Q") == Hotkey.parse("Option+Q"))
         #expect(Hotkey.parse("CommandOrControl+Return") == Hotkey.parse("Command+Return"))
