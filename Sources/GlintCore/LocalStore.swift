@@ -79,6 +79,10 @@ public final class LocalStore {
         let next = Array(([item] + history.filter { $0.original != item.original || $0.translated != item.translated }).prefix(100))
         try Self.write(next, to: directory.appendingPathComponent("history.json")); history = next
     }
+    public func removeHistory(_ id: String) throws {
+        let next = history.filter { $0.id != id }
+        try Self.write(next, to: directory.appendingPathComponent("history.json")); history = next
+    }
     public func clearHistory() throws {
         try Self.write([HistoryItem](), to: directory.appendingPathComponent("history.json")); history = []
     }

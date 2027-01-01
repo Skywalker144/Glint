@@ -13,15 +13,38 @@ extension NSColor {
     }
 }
 
+enum Design {
+    static let background = Color(nsColor: .windowBackgroundColor)
+    static let surface = Color(nsColor: .controlBackgroundColor)
+    static let subtle = Color.primary.opacity(0.05)
+    static let hover = Color.primary.opacity(0.06)
+    static let pressed = Color.primary.opacity(0.11)
+    static let border = Color.primary.opacity(0.09)
+    static let panelStroke = Color.primary.opacity(0.14)
+    static let separator = Color.primary.opacity(0.08)
+    static let accent = Color.accentColor
+
+    static let windowRadius: CGFloat = 18
+    static let cardRadius: CGFloat = 16
+    static let cardPadding: CGFloat = 16
+    static let cardCompactPadding: CGFloat = 12
+    static let controlRadius: CGFloat = 9
+    static let navRadius: CGFloat = 10
+
+    static func concentricRadius(outer: CGFloat, inset: CGFloat) -> CGFloat {
+        max(4, outer - inset)
+    }
+}
+
 enum Theme {
-    static let background = Color(nsColor: .adaptive(0xffffff, 0x1c1c1e))
-    static let surface = Color(nsColor: .adaptive(0xf4f4f5, 0x2a2a2d))
-    static let hover = Color(nsColor: .adaptive(0xeaeaec, 0x34343a))
-    static let pressed = Color(nsColor: .adaptive(0xdcdce0, 0x45454c))
-    static let text = Color(nsColor: .adaptive(0x1a1a1a, 0xf2f2f5))
-    static let muted = Color(nsColor: .adaptive(0x8a8a8e, 0x98989f))
-    static let border = Color(nsColor: .adaptive(0xe4e4e7, 0x38383c))
-    static let card = Color(nsColor: .adaptive(0xffffff, 0x232326))
+    static let background = Color(nsColor: .adaptive(0xffffff, 0x1e1e21))
+    static let surface = Color.primary.opacity(0.05)
+    static let hover = Color.primary.opacity(0.07)
+    static let pressed = Color.primary.opacity(0.12)
+    static let text = Color(nsColor: .labelColor)
+    static let muted = Color(nsColor: .secondaryLabelColor)
+    static let border = Color.primary.opacity(0.1)
+    static let card = Color(nsColor: .controlBackgroundColor)
 }
 
 enum TranslatorLayout {
@@ -66,17 +89,28 @@ final class ThinScroller: NSScroller {
 
 struct GlintButtonStyle: ButtonStyle {
     var selected = false
+    var accentSelected = false
     var horizontalPadding: CGFloat = 7
     var verticalPadding: CGFloat = 4
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState<Bool> private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
+        let destructive = configuration.role == .destructive
+        let foreground: Color = destructive
+            ? (hovering || configuration.isPressed ? Color.red : Color.red.opacity(0.85))
+            : (selected && accentSelected ? Design.accent : (selected || hovering || configuration.isPressed ? Theme.text : Theme.muted))
+        let background: Color = destructive
+            ? (enabled && configuration.isPressed ? Color.red.opacity(0.16) : (enabled && hovering ? Color.red.opacity(0.1) : .clear))
+            : (selected && accentSelected
+                ? Design.accent.opacity(enabled && configuration.isPressed ? 0.2 : 0.13)
+                : (enabled && configuration.isPressed ? Theme.pressed : selected || (enabled && hovering) ? Theme.hover : .clear))
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         configuration.label
-            .foregroundStyle(selected || hovering || configuration.isPressed ? Theme.text : Theme.muted)
+            .foregroundStyle(foreground)
             .padding(.horizontal, horizontalPadding).padding(.vertical, verticalPadding)
-            .background(enabled && configuration.isPressed ? Theme.pressed : selected || (enabled && hovering) ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .background(background, in: shape)
+            .contentShape(shape)
             .scaleEffect(enabled && configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .opacity(enabled ? 1 : 0.35)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
@@ -89,23 +123,27 @@ struct IconButton: View {
     let symbol: String
     let label: String
     var selected = false
+    var accentSelected = false
     var action: () -> Void
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 13, weight: .regular)).frame(width: 24, height: 24)
         }
-        .buttonStyle(GlintButtonStyle(selected: selected, horizontalPadding: 0, verticalPadding: 0))
+        .buttonStyle(GlintButtonStyle(selected: selected, accentSelected: accentSelected, horizontalPadding: 0, verticalPadding: 0))
         .help(label).accessibilityLabel(label)
     }
 }
 
 struct WindowCard<Content: View>: View {
+    var radius: CGFloat = 16
+    var background: Color = Theme.background
     @ViewBuilder var content: Content
     var body: some View {
-        content.font(.system(size: 13)).foregroundStyle(Theme.text).tint(Theme.text)
-            .background(Theme.background)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.5))
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content.font(.system(size: 13)).foregroundStyle(Theme.text)
+            .background(background)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Design.panelStroke, lineWidth: 1))
     }
 }
 
@@ -135,15 +173,16 @@ struct WindowWidthHandle: NSViewRepresentable {
         private var hovering = false
         private var drag: (width: CGFloat, pointerX: CGFloat, top: CGFloat)?
         override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+        override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
         override func updateTrackingAreas() {
             trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner: self))
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect], owner: self))
             super.updateTrackingAreas()
         }
-        override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
+        override func mouseEntered(with event: NSEvent) { hovering = true; NSCursor.resizeLeftRight.set(); needsDisplay = true }
         override func mouseExited(with event: NSEvent) { hovering = false; needsDisplay = true }
         override func draw(_ dirtyRect: NSRect) {
-            if hovering { NSColor.secondaryLabelColor.setFill(); NSBezierPath(roundedRect: CGRect(x: 2, y: bounds.midY - 12, width: 2, height: 24), xRadius: 1, yRadius: 1).fill() }
+            if hovering { NSColor.secondaryLabelColor.withAlphaComponent(0.55).setFill(); NSBezierPath(roundedRect: CGRect(x: 2, y: bounds.midY - 12, width: 2, height: 24), xRadius: 1, yRadius: 1).fill() }
         }
         override func mouseDown(with event: NSEvent) {
             guard let window else { return }
@@ -158,6 +197,10 @@ struct WindowWidthHandle: NSViewRepresentable {
         }
         override func mouseUp(with event: NSEvent) { drag = nil }
     }
-    func makeNSView(context: Context) -> Handle { Handle() }
+    func makeNSView(context: Context) -> Handle {
+        let view = Handle()
+        view.toolTip = "拖动调整窗口宽度"
+        return view
+    }
     func updateNSView(_ view: Handle, context: Context) {}
 }

@@ -4,14 +4,14 @@
 
 | 范围 | 实现 | 回归验证 |
 | --- | --- | --- |
-| 历史重译显示浮窗、语言交换、编辑模式与旧结果、历史回溯 | [AppModel](../Sources/Glint/AppModel.swift)、[应用入口](../Sources/Glint/GlintApp.swift)、[翻译面板](../Sources/Glint/TranslatorView.swift) | [交互测试](../Tests/GlintTests/InteractionTests.swift)、[窗口诊断](../Sources/Glint/AppDiagnostics.swift) |
-| 自动语言外显、语义方向完成后的实际语言 | [语言识别](../Sources/GlintCore/Language.swift)、[方向解析](../Sources/GlintCore/TranslationRequest.swift) | [翻译规则测试](../Tests/GlintCoreTests/TranslationRulesTests.swift)、[真实流式交互](../Tests/GlintTests/InteractionTests.swift) |
-| 顶栏按钮上下留白、词典引擎联动、原文自动高度与外侧调高控件、清空按钮、细滚动条与译文边缘渐隐、多行编辑、过期结果操作 | [翻译面板](../Sources/Glint/TranslatorView.swift)、[原生输入](../Sources/Glint/NativeInput.swift)、[共用滚动条](../Sources/Glint/Theme.swift)、[结果区](../Sources/Glint/TranslationResult.swift) | [布局测试](../Tests/GlintTests/TranslatorLayoutTests.swift)、[窗口诊断](../Sources/Glint/AppDiagnostics.swift) |
+| 历史重译显示浮窗、语言交换、编辑模式与旧结果、历史回溯、关闭浮窗恢复自动语种 | [AppModel](../Sources/Glint/AppModel.swift)、[应用入口](../Sources/Glint/GlintApp.swift)、[翻译面板](../Sources/Glint/TranslatorView.swift) | [交互测试](../Tests/GlintTests/InteractionTests.swift)、[窗口诊断](../Sources/Glint/AppDiagnostics.swift) |
+| 自动语言外显、语义方向完成后的实际语言、词典查主语言词与自定义提示词 | [语言识别](../Sources/GlintCore/Language.swift)、[方向解析](../Sources/GlintCore/TranslationRequest.swift) | [翻译规则测试](../Tests/GlintCoreTests/TranslationRulesTests.swift)、[真实流式交互](../Tests/GlintTests/InteractionTests.swift) |
+| 顶栏按钮上下留白、词典引擎联动、原文自动高度与外侧调高控件、撤销/重做与小键盘提交、无选区 `⌘C`/`⇧⌘C` 复制译文、细滚动条与译文边缘渐隐 | [翻译面板](../Sources/Glint/TranslatorView.swift)、[原生输入](../Sources/Glint/NativeInput.swift)、[窗口](../Sources/Glint/WindowController.swift)、[共用滚动条](../Sources/Glint/Theme.swift)、[结果区](../Sources/Glint/TranslationResult.swift) | [布局测试](../Tests/GlintTests/TranslatorLayoutTests.swift)、[交互测试](../Tests/GlintTests/InteractionTests.swift)、[窗口诊断](../Sources/Glint/AppDiagnostics.swift) |
 | 浮窗初始位置、屏幕越界、内容顶对齐、自动高度与右侧调宽 | [窗口](../Sources/Glint/WindowController.swift)、[宽度拖拽](../Sources/Glint/Theme.swift)、[结果区](../Sources/Glint/TranslationResult.swift) | [布局与真实窗口流式测试](../Tests/GlintTests/TranslatorLayoutTests.swift)、[窗口诊断](../Sources/Glint/AppDiagnostics.swift) |
 | 朗读启停与加载状态 | [朗读服务与按钮](../Sources/Glint/SpeechService.swift) | [交互测试](../Tests/GlintTests/InteractionTests.swift)、[在线音频测试](../Tests/GlintTests/NativeTests.swift) |
-| 快捷键录制生命周期、原生菜单键位、标准窗口快捷键 | [快捷键](../Sources/Glint/Hotkeys.swift)、[菜单](../Sources/Glint/GlintApp.swift)、[窗口](../Sources/Glint/WindowController.swift) | [交互测试](../Tests/GlintTests/InteractionTests.swift) |
-| 设置缩放、底部边界、词典子项联动、代理开关联动 | [设置](../Sources/Glint/SettingsView.swift) | [窗口诊断](../Sources/Glint/AppDiagnostics.swift)、下方系统验收 |
-| 历史全文展开、复制反馈 | [历史卡片](../Sources/Glint/HistoryCard.swift)、[共用控件](../Sources/Glint/Controls.swift) | 下方交互验收 |
+| 快捷键录制生命周期（`Esc` 取消、`Delete` 清空）、部分冲突容错、原生菜单键位、标准窗口快捷键 | [快捷键](../Sources/Glint/Hotkeys.swift)、[菜单](../Sources/Glint/GlintApp.swift)、[窗口](../Sources/Glint/WindowController.swift) | [交互测试](../Tests/GlintTests/InteractionTests.swift) |
+| 设置缩放、底部边界、划词/词典子项联动、主副语种防重复、API Key 显隐、模型筛选弹窗、代理开关联动 | [设置](../Sources/Glint/SettingsView.swift)、[样式](../Sources/Glint/SettingsStyle.swift)、[控件](../Sources/Glint/Controls.swift) | [窗口诊断](../Sources/Glint/AppDiagnostics.swift)、下方系统验收 |
+| 历史全文展开、单条删除、引擎标记、复制反馈 | [历史卡片](../Sources/Glint/HistoryCard.swift)、[共用控件](../Sources/Glint/Controls.swift) | [存储测试](../Tests/GlintCoreTests/StorageTests.swift)、下方交互验收 |
 | 生词本词头与读音、朗读、复制、重查、删除确认、排序与键盘导航 | [生词本](../Sources/Glint/VocabularyView.swift)、[词条派生字段](../Sources/GlintCore/Models.swift)、[共用控件](../Sources/Glint/Controls.swift) | [翻译规则测试](../Tests/GlintCoreTests/TranslationRulesTests.swift)、[窗口诊断](../Sources/Glint/AppDiagnostics.swift) |
 | 跨显示器截图、取消恢复固定浮窗 | [截图服务](../Sources/Glint/CaptureService.swift)、[截图入口](../Sources/Glint/GlintApp.swift) | [图像合成测试](../Tests/GlintTests/CaptureTextTests.swift)、下方系统验收 |
 | OCR 自然段、列表、断词与中外文间距 | [OCR 文本](../Sources/Glint/OCRText.swift) | [段落测试](../Tests/GlintTests/CaptureTextTests.swift)、[真实 Vision 测试](../Tests/GlintTests/NativeTests.swift) |

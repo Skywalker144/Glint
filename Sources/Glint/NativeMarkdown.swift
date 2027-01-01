@@ -17,14 +17,12 @@ final class MathAttachment: NSTextAttachment {
 
 @MainActor
 enum NativeMarkdown {
-    static func render(_ source: String, fontSize: CGFloat = 14, width: CGFloat = 400) -> NSAttributedString {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 4
-        paragraph.paragraphSpacing = 6
-        let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: fontSize), .foregroundColor: NSColor.adaptive(0x1a1a1a, 0xf2f2f5), .paragraphStyle: paragraph]
+    private static let mathPattern = #"(?<!\\)(\$\$)([\s\S]+?)\$\$|(?<![\\$])\$(?!\s)([^\n$]*?\S)\$(?![0-9$])"#
+
+    private static func extractEquations(_ source: String) -> (input: String, equations: [String: (String, Bool)]) {
         var equations: [String: (String, Bool)] = [:]
         var input = source
-        if let regex = try? NSRegularExpression(pattern: #"(?<!\\)(\$\$)([\s\S]+?)\$\$|(?<![\\$])\$([^\n$]+?)\$(?!\$)"#) {
+        if let regex = try? NSRegularExpression(pattern: mathPattern) {
             let matches = regex.matches(in: source, range: NSRange(source.startIndex..., in: source))
             for (index, match) in matches.enumerated().reversed() {
                 guard let range = Range(match.range, in: input) else { continue }
@@ -35,12 +33,24 @@ enum NativeMarkdown {
                 input.replaceSubrange(range, with: token)
             }
         }
-        func restoreCode(_ value: String) -> String {
-            equations.reduce(value) { result, pair in
-                let delimiter = pair.value.1 ? "$$" : "$"
-                return result.replacingOccurrences(of: pair.key, with: delimiter + pair.value.0 + delimiter)
-            }
+        return (input, equations)
+    }
+
+    private static func restoreEquations(_ value: String, equations: [String: (String, Bool)], includeDelimiters: Bool) -> String {
+        equations.reduce(value) { result, pair in
+            let replacement = includeDelimiters ? (pair.value.1 ? "$$" : "$") + pair.value.0 + (pair.value.1 ? "$$" : "$") : pair.value.0
+            return result.replacingOccurrences(of: pair.key, with: replacement)
         }
+    }
+
+    static func render(_ source: String, fontSize: CGFloat = 14, width: CGFloat = 400) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 4
+        paragraph.paragraphSpacing = 6
+        let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: fontSize), .foregroundColor: NSColor.adaptive(0x1a1a1a, 0xf2f2f5), .paragraphStyle: paragraph]
+        let extracted = extractEquations(source)
+        let equations = extracted.equations
+        let input = extracted.input
         func text(_ value: String, _ attrs: [NSAttributedString.Key: Any]) -> NSMutableAttributedString {
             let result = NSMutableAttributedString(string: value, attributes: attrs)
             for (token, equation) in equations {
@@ -57,7 +67,7 @@ enum NativeMarkdown {
             }
             return result
         }
-        func renderNode(_ node: any Markup, _ attrs: [NSAttributedString.Key: Any]) -> NSMutableAttributedString {
+        func renderNode(_ node: any Markup, _ attrs: [NSAttributedString.Key: Any], listDepth: Int = 0) -> NSMutableAttributedString {
             var attributes = attrs
             let result = NSMutableAttributedString()
             switch node {
@@ -66,11 +76,12 @@ enum NativeMarkdown {
             case let node as InlineCode:
                 attributes[.font] = NSFont.monospacedSystemFont(ofSize: fontSize - 1, weight: .regular)
                 attributes[.backgroundColor] = NSColor.adaptive(0xeaeaec, 0x34343a)
-                return NSMutableAttributedString(string: restoreCode(node.code), attributes: attributes)
+                return NSMutableAttributedString(string: restoreEquations(node.code, equations: equations, includeDelimiters: true), attributes: attributes)
             case let node as CodeBlock:
                 attributes[.font] = NSFont.monospacedSystemFont(ofSize: fontSize - 1, weight: .regular)
                 attributes[.backgroundColor] = NSColor.adaptive(0xeaeaec, 0x34343a)
-                return NSMutableAttributedString(string: restoreCode(node.code) + "\n", attributes: attributes)
+                let code = node.code.replacingOccurrences(of: #"\n$"#, with: "", options: .regularExpression)
+                return NSMutableAttributedString(string: restoreEquations(code, equations: equations, includeDelimiters: true) + "\n", attributes: attributes)
             case let node as Heading:
                 attributes[.font] = NSFont.boldSystemFont(ofSize: fontSize + CGFloat(max(1, 5 - node.level)))
             case is Strong: attributes[.font] = NSFontManager.shared.convert(attrs[.font] as? NSFont ?? .systemFont(ofSize: fontSize), toHaveTrait: .boldFontMask)
@@ -103,7 +114,7 @@ enum NativeMarkdown {
                         p.textBlocks = [block]; p.paragraphSpacing = 0
                         var a = attrs; a[.paragraphStyle] = p
                         if rowIndex == 0 { a[.font] = NSFont.boldSystemFont(ofSize: fontSize) }
-                        for child in cell.children { result.append(renderNode(child, a)) }
+                        for child in cell.children { result.append(renderNode(child, a, listDepth: listDepth)) }
                         result.append(text("\n", a))
                     }
                 }
@@ -113,11 +124,13 @@ enum NativeMarkdown {
             case is ListItem:
                 let index = node.indexInParent
                 let start = (node.parent as? OrderedList)?.startIndex ?? 1
-                let marker = node.parent is OrderedList ? "\(start + UInt(index)). " : "• "
+                let indent = String(repeating: "  ", count: max(0, listDepth - 1))
+                let marker = indent + (node.parent is OrderedList ? "\(start + UInt(index)). " : "• ")
                 result.append(text(marker, attrs))
             default: break
             }
-            for child in node.children { result.append(renderNode(child, attributes)) }
+            let nextDepth = node is OrderedList || node is UnorderedList ? listDepth + 1 : listDepth
+            for child in node.children { result.append(renderNode(child, attributes, listDepth: nextDepth)) }
             if node is Paragraph || node is Heading || node is BlockQuote { result.append(text("\n", attrs)) }
             return result
         }
@@ -125,14 +138,47 @@ enum NativeMarkdown {
         while result.length > 0, result.string.last?.isWhitespace == true { result.deleteCharacters(in: NSRange(location: result.length - 1, length: 1)) }
         return result
     }
+
     static func plainText(_ source: String) -> String {
-        let attributed = render(source)
-        let copy = NSMutableAttributedString(attributedString: attributed)
-        attributed.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attributed.length), options: .reverse) { value, range, _ in
-            if let equation = value as? MathAttachment { copy.replaceCharacters(in: range, with: equation.source) }
-            else if value != nil { copy.replaceCharacters(in: range, with: "") }
+        guard !source.isEmpty else { return "" }
+        let extracted = extractEquations(source)
+        let equations = extracted.equations
+        func renderPlain(_ node: any Markup, listDepth: Int = 0) -> String {
+            switch node {
+            case let node as Markdown.Text:
+                return restoreEquations(node.string, equations: equations, includeDelimiters: false)
+            case is SoftBreak, is LineBreak:
+                return "\n"
+            case let node as InlineCode:
+                return restoreEquations(node.code, equations: equations, includeDelimiters: true)
+            case let node as CodeBlock:
+                let code = node.code.replacingOccurrences(of: #"\n$"#, with: "", options: .regularExpression)
+                return restoreEquations(code, equations: equations, includeDelimiters: true) + "\n"
+            case is ThematicBreak:
+                return "\n"
+            case let node as Markdown.Table:
+                let rows: [any Markup] = [node.head] + Array(node.body.children)
+                return rows.map { row in
+                    row.children.map { cell in cell.children.map { renderPlain($0, listDepth: listDepth) }.joined().trimmed }.joined(separator: "\t")
+                }.joined(separator: "\n") + "\n"
+            case let node as HTMLBlock:
+                return restoreEquations(node.rawHTML, equations: equations, includeDelimiters: false) + "\n"
+            case let node as InlineHTML:
+                return restoreEquations(node.rawHTML, equations: equations, includeDelimiters: false)
+            case is ListItem:
+                let index = node.indexInParent
+                let start = (node.parent as? OrderedList)?.startIndex ?? 1
+                let indent = String(repeating: "  ", count: max(0, listDepth - 1))
+                let marker = indent + (node.parent is OrderedList ? "\(start + UInt(index)). " : "• ")
+                return marker + node.children.map { renderPlain($0, listDepth: listDepth) }.joined()
+            default:
+                let nextDepth = node is OrderedList || node is UnorderedList ? listDepth + 1 : listDepth
+                var content = node.children.map { renderPlain($0, listDepth: nextDepth) }.joined()
+                if node is Paragraph || node is Heading || node is BlockQuote { content += "\n" }
+                return content
+            }
         }
-        return copy.string.trimmed
+        return renderPlain(Document(parsing: extracted.input)).trimmed
     }
 }
 
@@ -170,10 +216,12 @@ struct RichText: NSViewRepresentable {
         return view
     }
     func updateNSView(_ view: RichTextView, context: Context) {
+        view.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         view.render(text, fontSize: fontSize, width: max(100, view.bounds.width))
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: RichTextView, context: Context) -> CGSize? {
         let width = max(100, proposal.width ?? 400)
+        nsView.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         nsView.render(text, fontSize: fontSize, width: width)
         nsView.textContainer?.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         guard let manager = nsView.layoutManager, let container = nsView.textContainer else { return nil }

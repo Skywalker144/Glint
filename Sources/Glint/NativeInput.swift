@@ -15,7 +15,7 @@ final class InputTextView: NSTextView {
         }
     }
     override func keyDown(with event: NSEvent) {
-        if !hasMarkedText(), event.keyCode == 36, !event.modifierFlags.contains(.shift) { submit(); return }
+        if !hasMarkedText(), event.keyCode == 36 || event.keyCode == 76, !event.modifierFlags.contains(.shift) { submit(); return }
         if !hasMarkedText(), event.keyCode == 53 { dismiss(); return }
         super.keyDown(with: event)
     }
@@ -31,6 +31,7 @@ final class InputScrollView: OverlayScrollView {
         scrollerInsets = NSEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
         let view = InputTextView()
         view.isRichText = false; view.drawsBackground = false; view.font = Self.font
+        view.allowsUndo = true
         view.textColor = .adaptive(0x1a1a1a, 0xf2f2f5); view.insertionPointColor = .labelColor
         view.textContainerInset = NSSize(width: 12, height: 8); view.textContainer?.lineFragmentPadding = 0
         view.isVerticallyResizable = true; view.isHorizontallyResizable = false

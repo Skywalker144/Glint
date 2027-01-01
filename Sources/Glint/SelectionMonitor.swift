@@ -46,19 +46,39 @@ final class SelectionMonitor {
         return (value as! AXUIElement)
     }
 
-    func selectedText(pid: pid_t, point: CGPoint) -> String? {
+    private static let ignoredRoles: Set<String> = [
+        kAXScrollBarRole, kAXValueIndicatorRole, kAXSliderRole, kAXButtonRole, kAXToolbarRole,
+        kAXSplitGroupRole, kAXTabGroupRole, kAXMenuBarRole, kAXMenuBarItemRole,
+        kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole
+    ]
+
+    func selectedText(pid: pid_t, point: CGPoint, endPoint: CGPoint? = nil) -> String? {
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, 0.15)
-        var hit: AXUIElement?
-        AXUIElementCopyElementAtPosition(application, Float(point.x), Float(point.y), &hit)
+        var points = [point]
+        if let endPoint, hypot(endPoint.x - point.x, endPoint.y - point.y) >= 2 { points.insert(endPoint, at: 0) }
+        var hits: [AXUIElement] = []
+        for probe in points {
+            var hit: AXUIElement?
+            AXUIElementCopyElementAtPosition(application, Float(probe.x), Float(probe.y), &hit)
+            if let hit { hits.append(hit) }
+        }
+        if let primaryHit = hits.first,
+           let role = attribute(primaryHit, kAXRoleAttribute) as? String,
+           Self.ignoredRoles.contains(role) {
+            return nil
+        }
         let focused = elementAttribute(application, kAXFocusedUIElementAttribute)
-        var candidates: [AXUIElement] = []
-        if let hit { candidates.append(hit) }
-        if let focused, let hit,
-           let hitWindow = elementAttribute(hit, kAXWindowAttribute),
-           let focusedWindow = elementAttribute(focused, kAXWindowAttribute),
-           CFEqual(hitWindow, focusedWindow) {
-            candidates.append(focused)
+        var candidates = hits
+        if let focused {
+            if hits.isEmpty {
+                candidates.append(focused)
+            } else if let hit = hits.first,
+                      let hitWindow = elementAttribute(hit, kAXWindowAttribute),
+                      let focusedWindow = elementAttribute(focused, kAXWindowAttribute),
+                      CFEqual(hitWindow, focusedWindow) {
+                candidates.append(focused)
+            }
         }
         for candidate in candidates {
             var current: AXUIElement? = candidate
@@ -119,7 +139,7 @@ final class SelectionMonitor {
                 guard let self, self.revision == requestRevision else { return }
                 self.reader.async { [weak self] in
                     guard let self else { return }
-                    let text = self.selectedText(pid: pid, point: startPoint)
+                    let text = self.selectedText(pid: pid, point: startPoint, endPoint: point)
                     DispatchQueue.main.async { [weak self] in
                         guard let self, self.revision == requestRevision,
                               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }

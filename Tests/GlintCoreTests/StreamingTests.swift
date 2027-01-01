@@ -37,9 +37,9 @@ final class StreamingTests {
     }
     @Test func testServerAndEmptyResponseErrors() async throws {
         let engine = TranslationEngine(client: try HTTPClient(proxy: .init()))
-        for mode in ["unauthorized", "empty"] {
+        for (mode, expected) in [("unauthorized", "401"), ("empty", "没有返回"), ("json_error", "upstream busy")] {
             do { _ = try await engine.translate("Hello", request: request(mode)) { _ in }; Issue.record("Invalid response accepted") }
-            catch { #expect(error.localizedDescription.contains(mode == "empty" ? "没有返回" : "401")) }
+            catch { #expect(error.localizedDescription.contains(expected)) }
         }
     }
 }

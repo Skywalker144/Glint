@@ -51,7 +51,10 @@ final class CaptureService {
                     selection = rect
                     for window in self?.windows ?? [] {
                         let local = CGRect(x: rect.minX - window.frame.minX, y: window.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
-                        (window.contentView as? CaptureOverlay)?.selection = local.intersection(CGRect(origin: .zero, size: window.frame.size))
+                        if let view = window.contentView as? CaptureOverlay {
+                            view.totalSelectionSize = rect.size
+                            view.selection = local.intersection(CGRect(origin: .zero, size: window.frame.size))
+                        }
                     }
                 }
                 overlay.complete = { [weak self] accepted in
@@ -88,7 +91,7 @@ final class CaptureService {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate; request.usesLanguageCorrection = true
             let supported = try request.supportedRecognitionLanguages()
-            request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US", "ja", "ko"].filter { supported.contains($0) }
+            request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US", "ja", "ko", "fr-FR", "de-DE", "es-ES", "ru-RU", "it-IT", "pt-BR"].filter { supported.contains($0) }
             try VNImageRequestHandler(cgImage: image).perform([request])
             return OCRText.paragraphs((request.results ?? []).compactMap { observation in
                 observation.topCandidates(1).first.map { OCRLine(text: $0.string, bounds: observation.boundingBox) }
@@ -103,11 +106,20 @@ final class CaptureOverlay: NSView {
     var drag: (CGPoint) -> Void = { _ in }
     var complete: (Bool) -> Void = { _ in }
     var selection: CGRect? { didSet { needsDisplay = true } }
+    var totalSelectionSize: CGSize?
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     init(frame: CGRect, image: CGImage) { self.image = NSImage(cgImage: image, size: frame.size); super.init(frame: frame) }
     required init?(coder: NSCoder) { nil }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+    private func drawPill(_ text: String, at origin: CGPoint, font: NSFont) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
+        let size = (text as NSString).size(withAttributes: attributes)
+        let rect = NSRect(x: origin.x, y: origin.y, width: ceil(size.width) + 16, height: ceil(size.height) + 8)
+        NSColor.black.withAlphaComponent(0.72).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).fill()
+        (text as NSString).draw(at: CGPoint(x: rect.minX + 8, y: rect.minY + 4), withAttributes: attributes)
+    }
     override func draw(_ dirtyRect: NSRect) {
         image.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
         NSColor.black.withAlphaComponent(0.4).setFill(); bounds.fill()
@@ -117,10 +129,11 @@ final class CaptureOverlay: NSView {
             image.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
             NSColor.white.setStroke(); let border = NSBezierPath(rect: selection); border.lineWidth = 1; border.stroke()
-            let label = "\(Int(selection.width)) × \(Int(selection.height))"
-            label.draw(at: CGPoint(x: selection.minX, y: max(8, selection.minY - 24)), withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white])
+            let measured = totalSelectionSize ?? selection.size
+            let label = "\(Int(measured.width)) × \(Int(measured.height))"
+            drawPill(label, at: CGPoint(x: min(bounds.maxX - 110, max(8, selection.minX)), y: max(8, selection.minY - 30)), font: .monospacedSystemFont(ofSize: 12, weight: .medium))
         } else {
-            "拖动选择区域 · 可跨显示器 · Esc 取消".draw(at: CGPoint(x: 24, y: 24), withAttributes: [.font: NSFont.systemFont(ofSize: 15), .foregroundColor: NSColor.white])
+            drawPill("拖动选择区域 · 可跨显示器 · Esc 取消", at: CGPoint(x: 24, y: 24), font: .systemFont(ofSize: 14, weight: .medium))
         }
     }
     override func mouseDown(with event: NSEvent) { if let window { begin(window.convertPoint(toScreen: event.locationInWindow)) } }

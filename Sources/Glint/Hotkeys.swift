@@ -74,20 +74,28 @@ final class HotkeyManager {
     func unregister() {
         registrations.forEach { UnregisterEventHotKey($0) }; registrations.removeAll(); actions.removeAll()
     }
-    func register(_ values: [String: String]) throws {
+    func register(_ values: [String: String], allowPartial: Bool = false) throws {
         unregister()
+        var failures: [String] = []
         do {
             for (index, key) in ["input", "screenshot", "selection", "clipboard"].enumerated() {
                 let value = values[key] ?? ""
                 if value.isEmpty { continue }
-                guard let hotkey = Hotkey.parse(value) else { throw GlintError.message("无效的快捷键：" + value) }
+                guard let hotkey = Hotkey.parse(value) else {
+                    if allowPartial { failures.append("无效的快捷键：" + value); continue }
+                    throw GlintError.message("无效的快捷键：" + value)
+                }
                 let id = UInt32(index + 1)
                 var ref: EventHotKeyRef?
                 let result = RegisterEventHotKey(hotkey.keyCode, hotkey.modifiers, EventHotKeyID(signature: 0x474c4e54, id: id), GetApplicationEventTarget(), 0, &ref)
-                guard result == noErr, let ref else { throw GlintError.message("快捷键已被占用或重复：" + Hotkey.display(value)) }
+                guard result == noErr, let ref else {
+                    if allowPartial { failures.append("快捷键已被占用或重复：" + Hotkey.display(value)); continue }
+                    throw GlintError.message("快捷键已被占用或重复：" + Hotkey.display(value))
+                }
                 registrations.append(ref); actions[id] = key
             }
         } catch { unregister(); throw error }
+        if !failures.isEmpty { throw GlintError.message(failures.joined(separator: "；")) }
     }
     func stop() { unregister(); if let handler { RemoveEventHandler(handler) }; handler = nil }
 }
@@ -99,13 +107,21 @@ struct HotkeyRecorder: NSViewRepresentable {
         var onRecord: (String) -> Void = { _ in }
         var onRecordingChanged: (Bool) -> Void = { _ in }
         private(set) var recording = false
+        private var hovering = false
         var value = ""
         override var acceptsFirstResponder: Bool { true }
+        override func updateTrackingAreas() {
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner: self))
+            super.updateTrackingAreas()
+        }
+        override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
+        override func mouseExited(with event: NSEvent) { hovering = false; needsDisplay = true }
         @objc func beginRecording() { window?.makeFirstResponder(self) }
         override func becomeFirstResponder() -> Bool {
             guard super.becomeFirstResponder() else { return false }
             recording = true; onRecordingChanged(true)
-            title = "请按下新的组合键…"; needsDisplay = true
+            title = "按下组合键… (Esc 取消)"; needsDisplay = true
             return true
         }
         override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -124,16 +140,21 @@ struct HotkeyRecorder: NSViewRepresentable {
         }
         override func draw(_ dirtyRect: NSRect) {
             let focused = window?.firstResponder === self
-            let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
-            NSColor(Theme.surface).setFill(); path.fill()
-            (focused ? NSColor(Theme.text).withAlphaComponent(0.55) : NSColor(Theme.border)).setStroke()
-            path.lineWidth = 1; path.stroke()
-            let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium), .foregroundColor: value.isEmpty || focused ? NSColor(Theme.muted) : NSColor(Theme.text)]
+            let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+            let fill = focused ? NSColor.controlAccentColor.withAlphaComponent(0.08)
+                : (hovering ? NSColor.labelColor.withAlphaComponent(0.05) : NSColor.controlBackgroundColor)
+            fill.setFill(); path.fill()
+            let stroke = focused ? NSColor.controlAccentColor.withAlphaComponent(0.75) : NSColor.labelColor.withAlphaComponent(hovering ? 0.16 : 0.11)
+            stroke.setStroke()
+            path.lineWidth = focused ? 1.5 : 1; path.stroke()
+            let color: NSColor = focused ? .controlAccentColor : (value.isEmpty ? .secondaryLabelColor : .labelColor)
+            let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium), .foregroundColor: color]
             let size = title.size(withAttributes: attributes)
             title.draw(at: CGPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attributes)
         }
         override func keyDown(with event: NSEvent) {
-            if [UInt16(53), 51, 117].contains(event.keyCode) { onRecord(""); window?.makeFirstResponder(nil); return }
+            if event.keyCode == 53 { window?.makeFirstResponder(nil); return }
+            if [UInt16(51), 117].contains(event.keyCode) { onRecord(""); window?.makeFirstResponder(nil); return }
             guard let accelerator = Hotkey.accelerator(event) else { NSSound.beep(); return }
             onRecord(accelerator); window?.makeFirstResponder(nil)
         }

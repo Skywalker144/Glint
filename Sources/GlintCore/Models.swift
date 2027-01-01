@@ -79,10 +79,11 @@ public struct ProviderConfig: Codable, Equatable, Sendable {
     }
 }
 
-public struct ProxySettings: Codable, Equatable, Sendable {
+public struct ProxySettings: Codable, Equatable, Hashable, Sendable {
     public var enabled = false
     public var url = ""
     public init(enabled: Bool = false, url: String = "") { self.enabled = enabled; self.url = url }
+    public var normalized: Self { Self(enabled: enabled, url: enabled ? url.trimmed : "") }
     enum CodingKeys: String, CodingKey { case enabled, url }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -199,8 +200,11 @@ public struct HistoryItem: Codable, Identifiable, Equatable {
     public let source: String
     public let target: String
     public let engine: String
-    public init(original: String, translated: String, source: String, target: String, engine: String) {
+    public let dictionaryLanguage: String?
+    public let definitionLanguage: String?
+    public init(original: String, translated: String, source: String, target: String, engine: String, dictionaryLanguage: String? = nil, definitionLanguage: String? = nil) {
         self.original = original; self.translated = translated; self.source = source; self.target = target; self.engine = engine
+        self.dictionaryLanguage = dictionaryLanguage; self.definitionLanguage = definitionLanguage
     }
 }
 
@@ -213,7 +217,10 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable {
     public var createdAt = ISO8601DateFormatter().string(from: Date())
     public var queryCount = 0
     public var lastQueriedAt: String?
-    public var pronunciation: String { translated.trimmed.match(#"^\*\*[^*\n]+\*\*([^\n]*)"#)?[1].trimmed ?? "" }
+    public var pronunciation: String {
+        let raw = translated.trimmed.match(#"^\*\*[^*\n]+\*\*([^\n]*)"#)?[1].trimmed ?? ""
+        return raw.replacingOccurrences(of: #"^[*_`]+|[*_`]+$"#, with: "", options: .regularExpression).trimmed
+    }
     public var definition: String { translated.trimmed.match(#"^\*\*[^*\n]+\*\*[^\n]*\r?\n\s*([\s\S]*)$"#)?[1] ?? translated }
     public static func parse(_ text: String, language: String, definitionLanguage: String) -> Self? {
         guard Language.valid(language), let match = text.trimmed.match(#"^\*\*([^*\n]+)\*\*[^\n]*\r?\n\s*(\S[\s\S]*)$"#) else { return nil }

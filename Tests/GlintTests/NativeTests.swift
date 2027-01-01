@@ -78,6 +78,22 @@ struct NativeTests {
         #expect(result.string.contains("$$PID$$"))
         #expect(!result.string.contains("GLINTMATHTOKEN"))
     }
+    @Test func testCurrencyPricesAreNotParsedAsMathAndPlainTextPreservesDollars() {
+        _ = NSApplication.shared
+        let source = "Price rose from $10 to $20, range $5-$15, and formula $x^2 + 1$."
+        let rendered = NativeMarkdown.render(source)
+        var equations: [String] = []
+        rendered.enumerateAttribute(.attachment, in: NSRange(location: 0, length: rendered.length)) { value, _, _ in
+            if let math = value as? MathAttachment { equations.append(math.source) }
+        }
+        #expect(equations == ["x^2 + 1"])
+        #expect(rendered.string.contains("$10 to $20"))
+        #expect(rendered.string.contains("$5-$15"))
+        let plain = NativeMarkdown.plainText(source)
+        #expect(plain.contains("$10 to $20"))
+        #expect(plain.contains("$5-$15"))
+        #expect(plain.contains("x^2 + 1"))
+    }
     @Test func testVisionWithRealImage() async throws {
         _ = NSApplication.shared
         let image = NSImage(size: NSSize(width: 700, height: 140), flipped: false) { rect in

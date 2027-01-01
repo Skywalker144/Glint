@@ -15,6 +15,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if mode == 'unauthorized':
             self.wfile.write(b'{"error":{"message":"invalid key"}}')
             return
+        if mode == 'json_error':
+            self.wfile.write(b'{"error":{"message":"upstream busy"}}')
+            return
         if mode == 'empty':
             return
         try:

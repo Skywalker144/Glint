@@ -176,8 +176,8 @@ struct TranslationResult: View {
                 }
                 .opacity(model.resultIsStale ? 0.4 : 1)
             HStack(spacing: 6) {
-                SpeechButton(speech: model.speech, channel: "result", label: "朗读译文", action: model.speakOutput)
-                    .disabled(model.streaming || model.output.isEmpty || model.resultIsStale)
+                SpeechButton(speech: model.speech, channel: "result", label: model.currentEntry == nil ? "朗读译文" : "朗读词头", action: model.speakOutput)
+                    .disabled(!model.canCopyResult)
                 Spacer(minLength: 0)
                 if showsLatest {
                     IconButton(symbol: "arrow.down", label: "回到最新译文") { jumpRevision += 1 }
@@ -185,10 +185,19 @@ struct TranslationResult: View {
                 if model.streaming {
                     IconButton(symbol: "stop", label: "停止翻译", action: model.stop)
                 }
-                IconButton(symbol: model.isFavorite ? "star.fill" : "star", label: model.isFavorite ? "取消收藏" : "收藏到生词本", action: model.toggleFavorite)
-                    .disabled(model.streaming || model.currentEntry == nil || model.resultIsStale)
-                CopyButton(title: "复制", text: NativeMarkdown.plainText(model.output))
-                    .disabled(model.streaming || model.output.isEmpty || model.resultIsStale)
+                Button(action: model.toggleFavorite) {
+                    Image(systemName: model.isFavorite ? "star.fill" : "star")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(model.isFavorite ? Color.orange : Theme.muted)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(GlintButtonStyle(selected: model.isFavorite, horizontalPadding: 0, verticalPadding: 0))
+                .help(model.isFavorite ? "取消收藏" : "收藏到生词本")
+                .accessibilityLabel(model.isFavorite ? "取消收藏" : "收藏到生词本")
+                .disabled(!model.canCopyResult || model.currentEntry == nil)
+                CopyButton(title: "复制", text: { NativeMarkdown.plainText(model.output) }, externalPulse: model.copyPulse)
+                    .help("复制纯文本 (⌘C) · 复制 Markdown (⇧⌘C)")
+                    .disabled(!model.canCopyResult)
             }.frame(height: TranslatorLayout.footerHeight).padding(.horizontal, TranslatorLayout.inset).accessibilityIdentifier("translation-actions")
         }
     }

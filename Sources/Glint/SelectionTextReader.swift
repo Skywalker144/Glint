@@ -3,7 +3,7 @@ import GlintCore
 
 @MainActor
 struct SelectionTextReader {
-    typealias CopyAction = @MainActor () -> Bool
+    typealias CopyAction = @MainActor () async -> Bool
 
     let pasteboard: NSPasteboard
     let isSourceActive: () -> Bool
@@ -22,7 +22,7 @@ struct SelectionTextReader {
                 Dictionary(uniqueKeysWithValues: item.types.compactMap { type in item.data(forType: type).map { (type, $0) } })
             }
             let initialCount = pasteboard.changeCount
-            let started = action()
+            let started = await action()
             var copiedText: String?
             if started {
                 for _ in 0..<30 {

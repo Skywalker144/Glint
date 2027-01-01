@@ -1,11 +1,40 @@
 import Foundation
 
 public final class HTTPClient {
+    private static let poolLock = NSLock()
+    private static var sessionPool: [ProxySettings: URLSession] = [:]
+    private static var sessionOrder: [ProxySettings] = []
     public let session: URLSession
+    private let ownsSession: Bool
     public init(proxy: ProxySettings, session: URLSession? = nil) throws {
-        self.session = try session ?? URLSession(configuration: Self.configuration(proxy: proxy))
+        if let session {
+            self.session = session
+            self.ownsSession = false
+        } else {
+            self.session = try Self.sharedSession(proxy: proxy)
+            self.ownsSession = false
+        }
     }
-    deinit { session.invalidateAndCancel() }
+    deinit { if ownsSession { session.invalidateAndCancel() } }
+    private static func sharedSession(proxy: ProxySettings) throws -> URLSession {
+        let key = proxy.normalized
+        let configuration = try Self.configuration(proxy: key)
+        poolLock.lock()
+        defer { poolLock.unlock() }
+        if let existing = sessionPool[key] {
+            sessionOrder.removeAll { $0 == key }
+            sessionOrder.append(key)
+            return existing
+        }
+        let created = URLSession(configuration: configuration)
+        sessionPool[key] = created
+        sessionOrder.append(key)
+        while sessionOrder.count > 4 {
+            let evicted = sessionOrder.removeFirst()
+            sessionPool.removeValue(forKey: evicted)?.finishTasksAndInvalidate()
+        }
+        return created
+    }
     public static func configuration(proxy: ProxySettings) throws -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
@@ -53,9 +82,9 @@ public final class HTTPClient {
             default: break
             }
         }
-        if text.match(#"401|403|unauthorized|invalid.*key"#) != nil { return "API Key 无效或没有权限，请在设置 → 翻译检查" }
-        if text.match(#"429|quota|rate.limit|billing"#) != nil { return "请求太频繁或额度已用尽，请稍后重试" }
-        if text.contains("404") { return "模型或接口地址不对，请在设置 → 翻译检查模型和 Base URL" }
+        if text.match(#"(?i)\bHTTP\s+(?:401|403)\b|unauthorized|invalid.*key"#) != nil { return "API Key 无效或没有权限，请在设置 → 翻译检查" }
+        if text.match(#"(?i)\bHTTP\s+429\b|quota|rate.?limit|billing"#) != nil { return "请求太频繁或额度已用尽，请稍后重试" }
+        if text.match(#"(?i)\bHTTP\s+404\b"#) != nil { return "模型或接口地址不对，请在设置 → 翻译检查模型和 Base URL" }
         return text
     }
 }
@@ -81,7 +110,7 @@ public struct SSEParser {
 
 public enum AppVersion {
     public static let repository = "https://github.com/Skywalker144/Glint"
-    public static var current: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.22" }
+    public static var current: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? Catalog.changelog.first?.version ?? "0.3.19" }
     public static func isNewer(_ a: String, than b: String) -> Bool {
         func parts(_ s: String) -> [Int] { s.replacingOccurrences(of: "^v", with: "", options: [.regularExpression, .caseInsensitive]).split(separator: "-").first?.split(separator: ".").map { Int($0) ?? 0 } ?? [] }
         let left = parts(a), right = parts(b)

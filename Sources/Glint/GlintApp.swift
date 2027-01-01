@@ -42,16 +42,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 directory = URL(fileURLWithPath: args[index + 1]); isolated = true
             } else { directory = applicationSupport.appendingPathComponent("com.skywalker144.glint") }
             let legacy = isolated ? [] : ["Glint", "glint", "translator"].map { applicationSupport.appendingPathComponent($0) }
-            let store = try LocalStore(directory: directory, legacyDirectories: legacy)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             lock = Darwin.open(directory.appendingPathComponent("instance.lock").path, O_CREAT | O_RDWR, 0o600)
             guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else {
                 DistributedNotificationCenter.default().post(name: .init("com.skywalker144.glint.show"), object: directory.path)
                 NSApp.terminate(nil); return
             }
+            let store = try LocalStore(directory: directory, legacyDirectories: legacy)
             model = AppModel(store: store)
             translator = GlintWindowController(title: "Glint", size: CGSize(width: model.settings.windowWidth, height: 120), translator: true, root: TranslatorView(model: model))
             translator.pinned = { [weak self] in self?.model.settings.pinned ?? false }
             translator.onFrameChanged = { [weak self] frame in self?.saveFrame(frame) }
+            translator.onHide = { [weak self] in
+                guard let self, !self.model.settings.pinned else { return }
+                self.model.resetLanguageOverrides()
+            }
+            translator.window.onCopyShortcut = { [weak self] in self?.model.copyOutput(rawMarkdown: false) ?? false }
+            translator.window.onCopyRawShortcut = { [weak self] in self?.model.copyOutput(rawMarkdown: true) ?? false }
             if model.settings.pinned, let x = model.settings.windowX, let y = model.settings.windowY {
                 let cocoa = ScreenCoordinates.cocoa(CGPoint(x: x, y: y))
                 let frame = CGRect(x: cocoa.x, y: cocoa.y - translator.window.frame.height, width: model.settings.windowWidth, height: translator.window.frame.height)
@@ -70,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     do { try SMAppService.mainApp.register() } catch { model.saveMessage = error.localizedDescription }
                 }
                 selection.configure(enabled: model.settings.selectionPopup, options: model.settings.selectionPopupOptions)
-                do { try hotkeys.register(model.settings.hotkeys) } catch { model.saveMessage = error.localizedDescription }
+                do { try hotkeys.register(model.settings.hotkeys, allowPartial: true) } catch { model.saveMessage = error.localizedDescription }
             }
             hotkeys.onTrigger = { [weak self] in self?.perform($0) }
             let updater = UpdateService(directory: directory.appendingPathComponent("updates"), settings: { [weak self] in self?.model.settings ?? AppSettings() })
@@ -110,11 +117,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         model.closeSettings = { [weak self] in self?.settingsWindow?.hide() }
         model.closeVocabulary = { [weak self] in self?.vocabularyWindow?.hide() }
         model.resizeTranslator = { [weak self] in self?.translator?.fitHeight($0) }
+        model.captureTranslatorFrame = { [weak self] in self?.translator?.window.frame }
         model.onApplySettings = { [weak self] old, next in
             guard let self else { return }
             if old.hotkeys != next.hotkeys && !self.isolated {
                 do { try self.hotkeys.register(next.hotkeys); if self.recording { self.hotkeys.unregister() } }
-                catch { if !self.recording { try? self.hotkeys.register(old.hotkeys) }; throw error }
+                catch { if !self.recording { try? self.hotkeys.register(old.hotkeys, allowPartial: true) }; throw error }
             }
             if old.launchAtLogin != next.launchAtLogin && !self.isolated {
                 if next.launchAtLogin { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -122,25 +130,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if !self.isolated && (old.selectionPopup != next.selectionPopup || old.selectionPopupOptions != next.selectionPopupOptions) {
                 self.selection.configure(enabled: next.selectionPopup, options: next.selectionPopupOptions)
             }
-            DispatchQueue.main.async { [weak self] in self?.rebuildStatusItem() }
+            if old.hideTrayIcon != next.hideTrayIcon || old.hotkeys != next.hotkeys {
+                DispatchQueue.main.async { [weak self] in self?.rebuildStatusItem() }
+            }
         }
     }
     private func saveFrame(_ frame: CGRect) {
         frameSave?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.model.changeSettings {
+            self.model.changeSettings({
                 $0.windowWidth = frame.width
                 if $0.pinned { $0.windowX = frame.minX; $0.windowY = ScreenCoordinates.primaryHeight - frame.maxY }
-            }
+            }, saveMessage: nil)
         }
         frameSave = work; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
     func showTranslation(_ text: String) {
+        model.resetLanguageOverrides()
         translator.show(nearCursor: !model.settings.pinned); model.receive(text)
     }
     func perform(_ action: String) {
         selection.dismiss()
+        if capture.active {
+            capture.finish()
+            if action == "screenshot" { return }
+        }
         switch action {
         case "input": translator.show(nearCursor: !model.settings.pinned); model.beginInput()
         case "clipboard":
@@ -174,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     }
                     translator.show(nearCursor: !model.settings.pinned); model.showMessage("正在识别文字…")
                     let text = try await CaptureService.recognize(image)
-                    if text.isEmpty { model.showMessage("没有识别到文字，换个区域再试试。") } else { model.receive(text) }
+                    if text.isEmpty { model.showMessage("没有识别到文字，换个区域再试试。") } else { model.resetLanguageOverrides(); model.receive(text) }
                 } catch { translator.show(nearCursor: !model.settings.pinned); model.showMessage(error.localizedDescription) }
             }
         default: break
@@ -182,18 +197,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
     func openSettings() {
         selection.dismiss()
+        if capture.active { capture.finish() }
         if settingsWindow == nil {
-            settingsWindow = GlintWindowController(title: "设置 · Glint", size: SettingsView.size, resizable: true, root: SettingsView(model: model))
-            settingsWindow?.window.minSize = CGSize(width: SettingsView.size.width, height: 500)
-            settingsWindow?.window.maxSize = CGSize(width: SettingsView.size.width, height: 1000)
+            let controller = GlintWindowController(title: "设置 · Glint", size: SettingsView.size, resizable: true, root: SettingsView(model: model))
+            controller.window.minSize = CGSize(width: SettingsView.size.width, height: 500)
+            controller.window.maxSize = CGSize(width: SettingsView.size.width, height: 1000)
+            controller.onShow = { [weak self] in self?.model.settingsVisible = true }
+            controller.onHide = { [weak self] in self?.model.settingsVisible = false; self?.model.flushPendingSettingsSave() }
+            settingsWindow = controller
         }
         settingsWindow?.show()
     }
     func openVocabulary() {
         selection.dismiss()
+        if capture.active { capture.finish() }
         if vocabularyWindow == nil {
-            vocabularyWindow = GlintWindowController(title: "生词本 · Glint", size: CGSize(width: 760, height: 560), resizable: true, root: VocabularyView(model: model))
-            vocabularyWindow?.window.minSize = CGSize(width: 680, height: 360)
+            let controller = GlintWindowController(title: "生词本 · Glint", size: CGSize(width: 780, height: 560), resizable: true, root: VocabularyView(model: model))
+            controller.window.minSize = CGSize(width: 680, height: 380)
+            controller.onShow = { [weak self] in self?.model.vocabularyFocusRevision += 1 }
+            vocabularyWindow = controller
         }
         vocabularyWindow?.show()
     }
@@ -231,7 +253,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let settings = appMenu.addItem(withTitle: "设置…", action: #selector(settingsAction), keyEquivalent: ","); settings.target = self
         appMenu.addItem(.separator()); appMenu.addItem(withTitle: "退出 Glint", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); appItem.submenu = appMenu; menu.addItem(appItem)
         let editItem = NSMenuItem(); let edit = NSMenu(title: "编辑")
-        for (title, selector, key) in [("撤销", Selector(("undo:")), "z"), ("剪切", #selector(NSText.cut(_:)), "x"), ("复制", #selector(NSText.copy(_:)), "c"), ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: title, action: selector, keyEquivalent: key) }
+        for (title, selector, key) in [("撤销", Selector(("undo:")), "z"), ("剪切", #selector(NSText.cut(_:)), "x"), ("复制", #selector(NSText.copy(_:)), "c"), ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")] {
+            edit.addItem(withTitle: title, action: selector, keyEquivalent: key)
+        }
+        let redo = NSMenuItem(title: "重做", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.insertItem(redo, at: 1)
         editItem.submenu = edit; menu.addItem(editItem)
         let windowItem = NSMenuItem(); let windowMenu = NSMenu(title: "窗口")
         let close = windowMenu.addItem(withTitle: "关闭窗口", action: #selector(closeWindowAction), keyEquivalent: "w"); close.target = self
@@ -248,6 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification: Notification) {
         timers.forEach { $0.invalidate() }; frameSave?.perform(); frameSave?.cancel()
+        model?.flushPendingSettingsSave()
         model?.stop(); model?.speech.stop(); hotkeys.stop(); selection.stop(); capture.finish()
         DistributedNotificationCenter.default().removeObserver(self)
         if lock >= 0 { flock(lock, LOCK_UN); Darwin.close(lock) }

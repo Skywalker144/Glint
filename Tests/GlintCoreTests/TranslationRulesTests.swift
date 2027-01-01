@@ -19,10 +19,36 @@ final class TranslationRulesTests {
         #expect(forced.resolvedLanguages(original: "你好", translated: "こんにちは", detectedSource: "zh").target == "ja")
     }
 
+    @Test func dictionaryLookupOfPrimaryLanguageResolvesSecondaryTarget() throws {
+        var settings = AppSettings()
+        settings.engine = "openai"
+        settings.primaryLanguage = "zh-CN"
+        settings.secondaryLanguage = "en"
+        let request = try TranslationRequest.resolve("苹果", settings: settings)
+        #expect(request.options.dict)
+        let resolved = request.resolvedLanguages(original: "苹果", translated: "**apple** /ˈæp.əl/\nn. 苹果", detectedSource: "auto")
+        #expect(resolved.source == "zh-CN")
+        #expect(resolved.target == "en")
+        let reverse = try TranslationRequest.resolve("apple", settings: settings)
+        let reverseResolved = reverse.resolvedLanguages(original: "apple", translated: "**apple** /ˈæp.əl/\nn. 苹果", detectedSource: "auto")
+        #expect(reverseResolved.source == "en")
+        #expect(reverseResolved.target == "zh-CN")
+    }
+
+    @Test func customSystemPromptIsPreservedWithForcedTargetLanguage() throws {
+        var settings = AppSettings()
+        settings.engine = "openai"
+        settings.systemPrompt = "用学术风格翻译为 {{target}}。"
+        let request = try TranslationRequest.resolve("Hello world.", settings: settings, overrides: .init(target: "ja", mode: .translate))
+        #expect(request.systemPrompt == "用学术风格翻译为 日语。")
+    }
+
     @Test func dictionaryDetailSeparatesHeadingFromDefinition() throws {
         let entry = try #require(VocabularyEntry.parse("**café** /ka.fe/\r\nn. 咖啡\n\n例句 Un café. — 一杯咖啡。", language: "fr", definitionLanguage: "zh-CN"))
         #expect(entry.pronunciation == "/ka.fe/")
         #expect(entry.definition == "n. 咖啡\n\n例句 Un café. — 一杯咖啡。")
+        let legacy = try #require(VocabularyEntry.parse("**apple** */ˈæp.əl/*\nn. 苹果", language: "en", definitionLanguage: "zh-CN"))
+        #expect(legacy.pronunciation == "/ˈæp.əl/")
     }
     struct Fixture: Decodable {
         let text: String

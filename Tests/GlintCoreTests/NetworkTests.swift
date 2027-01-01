@@ -44,5 +44,41 @@ final class NetworkTests {
         #expect(throws: (any Error).self) { try HTTPClient.configuration(proxy: .init(enabled: true, url: "garbage")) }
         #expect(AppVersion.isNewer("v0.3.0", than: "0.2.22"))
         #expect(!(AppVersion.isNewer("0.2.9", than: "0.2.22")))
+        #expect(AppVersion.current != "0.2.22")
+    }
+
+    @Test func testCustomProviderAllowsEmptyKeyTrimsFieldsAndOmitsTemperatureForReasoningModels() throws {
+        var settings = AppSettings()
+        settings.engine = "custom"
+        settings.providers["custom"] = .init(apiKey: "", model: " llama3.2 ", baseURL: "http://127.0.0.1:11434/v1/")
+        let ollama = try TranslationEngine.makeRequest(TranslationRequest.resolve("Hello world", settings: settings), text: "Hello world")
+        #expect(ollama.value(forHTTPHeaderField: "Authorization") == nil)
+        let ollamaPayload = try #require(ollama.httpBody)
+        let ollamaBody = try #require(JSONSerialization.jsonObject(with: ollamaPayload) as? [String: Any])
+        #expect(ollamaBody["model"] as? String == "llama3.2")
+        #expect(ollamaBody["temperature"] as? Int == 0)
+
+        settings.engine = "openai"
+        settings.providers["openai"] = .init(apiKey: " sk-test \n", model: " o4-mini ")
+        let reasoning = try TranslationEngine.makeRequest(TranslationRequest.resolve("Hello world", settings: settings), text: "Hello world")
+        #expect(reasoning.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
+        let reasoningPayload = try #require(reasoning.httpBody)
+        let reasoningBody = try #require(JSONSerialization.jsonObject(with: reasoningPayload) as? [String: Any])
+        #expect(reasoningBody["model"] as? String == "o4-mini")
+        #expect(reasoningBody["temperature"] == nil)
+    }
+
+    @Test func testFriendlyErrorsAndSharedSessionPooling() throws {
+        #expect(HTTPClient.friendly(GlintError.message("Unauthorized access"), engine: "openai").contains("API Key"))
+        #expect(HTTPClient.friendly(GlintError.message("Rate limit exceeded"), engine: "openai").contains("频繁"))
+        #expect(HTTPClient.friendly(GlintError.message("HTTP 404：model missing"), engine: "openai").contains("模型"))
+        let serverError = HTTPClient.friendly(GlintError.message("HTTP 500：req_404123 failed"), engine: "openai")
+        #expect(serverError == "HTTP 500：req_404123 failed")
+
+        let first = try HTTPClient(proxy: .init())
+        let second = try HTTPClient(proxy: .init())
+        let proxied = try HTTPClient(proxy: .init(enabled: true, url: "127.0.0.1:7890"))
+        #expect(first.session === second.session)
+        #expect(first.session !== proxied.session)
     }
 }

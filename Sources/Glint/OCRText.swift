@@ -8,10 +8,19 @@ struct OCRLine {
 
 enum OCRText {
     static func paragraphs(_ lines: [OCRLine]) -> String {
-        let sorted = lines.filter { !$0.text.trimmed.isEmpty }.sorted {
-            abs($0.bounds.midY - $1.bounds.midY) > min($0.bounds.height, $1.bounds.height) * 0.5
-                ? $0.bounds.midY > $1.bounds.midY : $0.bounds.minX < $1.bounds.minX
+        let byVertical = lines.filter { !$0.text.trimmed.isEmpty }.sorted {
+            $0.bounds.midY != $1.bounds.midY ? $0.bounds.midY > $1.bounds.midY : $0.bounds.minX < $1.bounds.minX
         }
+        var rows: [[OCRLine]] = []
+        for line in byVertical {
+            if let lastRow = rows.last, let anchor = lastRow.first,
+               abs(anchor.bounds.midY - line.bounds.midY) <= min(anchor.bounds.height, line.bounds.height) * 0.5 {
+                rows[rows.count - 1].append(line)
+            } else {
+                rows.append([line])
+            }
+        }
+        let sorted = rows.flatMap { $0.sorted { $0.bounds.minX < $1.bounds.minX } }
         var result = ""
         for (index, line) in sorted.enumerated() {
             let text = line.text.trimmed
@@ -19,7 +28,8 @@ enum OCRText {
             let previous = sorted[index - 1]
             let height = max(previous.bounds.height, line.bounds.height)
             let gap = previous.bounds.minY - line.bounds.maxY
-            let aligned = abs(previous.bounds.minX - line.bounds.minX) < height * 0.8
+            let deltaX = previous.bounds.minX - line.bounds.minX
+            let aligned = abs(deltaX) < height * 0.8 || (deltaX > 0 && deltaX <= height * 2.5)
             let sameColumn = line.bounds.maxX > previous.bounds.minX && line.bounds.minX < previous.bounds.maxX
             let list = text.match(#"^(?:[•●▪–—-]|\d+[.)、])\s+"#) != nil
             let shortEnding = previous.bounds.width < line.bounds.width * 0.7 && previous.text.match(#"[。！？.!?:：]$"#) != nil

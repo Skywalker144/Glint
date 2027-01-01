@@ -11,22 +11,27 @@ struct TranslatorView: View {
     @Bindable var model: AppModel
     @ViewState<CGFloat> private var headerHeight: CGFloat = 0
     var body: some View {
-        WindowCard {
+        WindowCard(radius: 16, background: Theme.background) {
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     HStack(spacing: 6) {
                         Image(nsImage: MenuBarIcon.image).resizable().renderingMode(.template).foregroundStyle(Theme.text)
-                            .frame(width: 16, height: 16).frame(width: 24, height: 24, alignment: .leading).accessibilityHidden(true)
-                        WindowDragArea().frame(height: TranslatorLayout.dragAreaHeight).frame(maxWidth: .infinity)
+                            .frame(width: 16, height: 16).frame(width: 24, height: 24, alignment: .leading)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                        Spacer(minLength: 0)
                         IconButton(symbol: "chevron.left", label: "上一条历史 (⌘[)") { model.browseHistory(older: true) }
                             .disabled(!model.canBrowseOlder).keyboardShortcut("[", modifiers: .command)
                         IconButton(symbol: "chevron.right", label: "下一条历史 (⌘])") { model.browseHistory(older: false) }
                             .disabled(!model.canBrowseNewer).keyboardShortcut("]", modifiers: .command)
                         IconButton(symbol: "book.closed", label: "生词本", action: model.showVocabulary)
                         IconButton(symbol: "gearshape", label: "设置", action: model.showSettings)
-                        IconButton(symbol: "pin", label: "钉住窗口", selected: model.settings.pinned) { model.changeSettings { $0.pinned.toggle() } }
+                        IconButton(symbol: "pin", label: "钉住窗口", selected: model.settings.pinned, accentSelected: true, action: model.togglePinned)
                         IconButton(symbol: "xmark", label: "关闭 (Esc)", action: model.hideTranslator)
-                    }.padding(.horizontal, TranslatorLayout.inset).padding(.top, InputHeightHandle.thickness)
+                    }
+                    .frame(height: TranslatorLayout.dragAreaHeight)
+                    .padding(.horizontal, TranslatorLayout.inset)
+                    .background(WindowDragArea())
+                    .padding(.top, InputHeightHandle.thickness)
                     VStack(spacing: TranslatorLayout.inset) {
                         TranslationInput(model: model)
                         HStack(spacing: 6) {
@@ -35,12 +40,7 @@ struct TranslatorView: View {
                             IconButton(symbol: "arrow.left.arrow.right", label: "交换语言", action: model.swapLanguages).disabled(!model.canSwap)
                             languageMenu(source: false)
                             Spacer(minLength: 0)
-                            HStack(spacing: 0) {
-                                Button { model.translate(mode: .dict) } label: { Text("词典").frame(width: 40, height: 22) }.buttonStyle(GlintButtonStyle(selected: model.displayMode == .dict, horizontalPadding: 0, verticalPadding: 0))
-                                    .disabled(!model.supportsDictionary).help(model.supportsDictionary ? "查询词典" : "词典需要 AI 翻译引擎")
-                                Button { model.translate(mode: .translate) } label: { Text("翻译").frame(width: 40, height: 22) }.buttonStyle(GlintButtonStyle(selected: model.displayMode == .translate, horizontalPadding: 0, verticalPadding: 0))
-                            }.font(.system(size: 12)).padding(2).background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
-                                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.border, lineWidth: 1))
+                            modeSwitcher
                         }.frame(height: 28)
                         if model.resultIsStale {
                             HStack {
@@ -51,7 +51,7 @@ struct TranslatorView: View {
                         }
                         if !model.status.isEmpty {
                             HStack(alignment: .top) {
-                                Text(model.status).font(.system(size: 12)).foregroundStyle(Theme.muted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                Text(model.status).font(.system(size: 12)).foregroundStyle(model.failed ? Color.orange : Theme.muted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
                                 if model.failed { Button("重试") { model.translate() }.buttonStyle(GlintButtonStyle()) }
                             }
@@ -68,13 +68,43 @@ struct TranslatorView: View {
         }.overlay(alignment: .trailing) { WindowWidthHandle().frame(width: TranslatorLayout.widthHandleWidth).padding(.vertical, 16) }.fixedSize(horizontal: false, vertical: true)
             .background(GeometryReader { proxy in Color.clear.onChange(of: proxy.size.height, initial: true) { _, height in model.resizeTranslator(height) } })
     }
+    private var modeSwitcher: some View {
+        let outerShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let pillShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        return HStack(spacing: 2) {
+            modeButton("词典", selected: model.displayMode == .dict, pillShape: pillShape) { model.translate(mode: .dict) }
+                .disabled(!model.supportsDictionary).help(model.supportsDictionary ? "查询词典" : "词典需要 AI 翻译引擎")
+            modeButton("翻译", selected: model.displayMode == .translate, pillShape: pillShape) { model.translate(mode: .translate) }
+        }
+        .padding(2)
+        .background(Design.subtle, in: outerShape)
+        .overlay(outerShape.strokeBorder(Design.border, lineWidth: 1))
+    }
+    private func modeButton(_ title: String, selected: Bool, pillShape: RoundedRectangle, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: selected ? .medium : .regular))
+                .foregroundStyle(selected ? Theme.text : Theme.muted)
+                .frame(width: 40, height: 22)
+                .background(selected ? Design.surface : .clear, in: pillShape)
+                .overlay(pillShape.strokeBorder(selected ? Design.border : .clear, lineWidth: 0.5))
+                .contentShape(pillShape)
+        }
+        .buttonStyle(.plain)
+    }
     @ViewBuilder func languageMenu(source isSource: Bool) -> some View {
         let selected = isSource ? model.overrides.source : model.overrides.target
         let detected = isSource ? model.source : model.target
         let label = Catalog.languages.first { $0.code == selected }.map { $0.shortLabel ?? $0.label }
             ?? (Language.valid(detected) ? "自动 · " + Language.label(detected).prefix(1) : "自动")
         ChoiceMenu(title: isSource ? "原文语言" : "译文语言", value: label, selection: Binding(get: { selected }, set: { value in
-            if isSource { model.overrides.source = value } else { model.overrides.target = value }
+            if isSource {
+                if !value.isEmpty && value == model.overrides.target { model.overrides.target = model.overrides.source }
+                model.overrides.source = value
+            } else {
+                if !value.isEmpty && value == model.overrides.source { model.overrides.source = model.overrides.target }
+                model.overrides.target = value
+            }
             model.translate()
         }), compact: true) {
             Text("自动").tag("")

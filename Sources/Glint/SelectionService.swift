@@ -87,6 +87,8 @@ final class SelectionService {
                 return { AXUIElementPerformAction(item, kAXPressAction as CFString) == .success }
             },
             shortcutCopy: {
+                await Self.waitForModifierRelease()
+                guard !Task.isCancelled, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
                 let source = CGEventSource(stateID: .hidSystemState)
                 guard let down = CGEvent(keyboardEventSource: source, virtualKey: 8, keyDown: true),
                       let up = CGEvent(keyboardEventSource: source, virtualKey: 8, keyDown: false) else { return false }
@@ -100,6 +102,13 @@ final class SelectionService {
                 await Task.detached { SelectionMonitor(parentPID: getpid(), delayMilliseconds: 0).selectedText(pid: pid, point: point) }.value
             }
         ).read()
+    }
+    private static func waitForModifierRelease() async {
+        let interfering: CGEventFlags = [.maskAlternate, .maskControl, .maskShift]
+        for _ in 0..<26 {
+            if Task.isCancelled || CGEventSource.flagsState(.hidSystemState).intersection(interfering).isEmpty { return }
+            try? await Task.sleep(for: .milliseconds(15))
+        }
     }
     func stop() { monitor.stop(); dismiss() }
 }

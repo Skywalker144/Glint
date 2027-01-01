@@ -23,8 +23,17 @@ struct InteractionTests {
         #expect(recorded == "Command+Q")
         #expect(states == [true, false])
         #expect(controller.window.makeFirstResponder(recorder))
+        let escape = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        #expect(recorder.performKeyEquivalent(with: escape))
+        #expect(recorded == "Command+Q")
+        #expect(!recorder.recording)
+        #expect(controller.window.makeFirstResponder(recorder))
+        let backspace = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil, characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: false, keyCode: 51))
+        #expect(recorder.performKeyEquivalent(with: backspace))
+        #expect(recorded.isEmpty)
+        #expect(controller.window.makeFirstResponder(recorder))
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: controller.window)
-        #expect(!recorder.recording && states == [true, false, true, false])
+        #expect(!recorder.recording && states == [true, false, true, false, true, false, true, false])
         var closed = false; controller.window.onEscape = { closed = true }
         controller.window.performClose(nil)
         #expect(closed)
@@ -118,5 +127,61 @@ struct InteractionTests {
         speech.speak("Hello world", language: "en", proxy: .init(), channel: "input")
         #expect(speech.channel.isEmpty)
         speech.stop()
+    }
+
+    @Test func dictionaryHistoryRestorePreservesVocabularyIdentityAndModeSwitchingResetsOnGoogle() throws {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".cache/interaction-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LocalStore(directory: root)
+        let dictText = "**apple** /ˈæp.əl/\nn. 苹果"
+        let entry = try #require(VocabularyEntry.parse(dictText, language: "en", definitionLanguage: "zh-CN"))
+        try store.addVocabulary(entry)
+        let item = HistoryItem(original: "苹果", translated: dictText, source: "zh-CN", target: "en", engine: "openai", dictionaryLanguage: "en", definitionLanguage: "zh-CN")
+        try store.addHistory(item)
+        let model = AppModel(store: store)
+        model.settings.engine = "openai"
+        model.restoreHistory(item)
+        #expect(model.currentEntry?.id == entry.id)
+        #expect(model.isFavorite)
+        #expect(model.displayMode == .dict)
+
+        model.input = ""
+        model.translate(mode: .dict)
+        #expect(model.overrides.mode == .dict)
+        #expect(model.displayMode == .dict)
+
+        model.changeSettings { $0.engine = "google" }
+        #expect(model.overrides.mode == .auto)
+        #expect(model.displayMode == .translate)
+    }
+
+    @Test func inputAllowsUndoHandlesNumpadEnterAndCopyShortcutCopiesResult() throws {
+        _ = NSApplication.shared
+        let scroll = InputScrollView(frame: NSRect(x: 0, y: 0, width: 360, height: 40))
+        let input = try #require(scroll.documentView as? InputTextView)
+        #expect(input.allowsUndo)
+        var submitted = 0
+        input.submit = { submitted += 1 }
+        let numpadEnter = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{3}", charactersIgnoringModifiers: "\u{3}", isARepeat: false, keyCode: 76))
+        input.keyDown(with: numpadEnter)
+        #expect(submitted == 1)
+
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".cache/interaction-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = AppModel(store: try LocalStore(directory: root))
+        model.output = "**你好**，世界。"
+        let controller = GlintWindowController(title: "Test", size: CGSize(width: 420, height: 150), translator: true, root: Color.clear)
+        defer { controller.window.close() }
+        var copiedText = ""
+        controller.window.onCopyShortcut = {
+            guard model.canCopyResult else { return false }
+            copiedText = NativeMarkdown.plainText(model.output)
+            return true
+        }
+        let copyEvent = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8))
+        #expect(controller.window.performKeyEquivalent(with: copyEvent))
+        #expect(copiedText == "你好，世界。")
+        model.failed = true
+        #expect(!model.canCopyResult)
     }
 }

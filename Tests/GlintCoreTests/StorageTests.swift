@@ -70,7 +70,20 @@ final class StorageTests {
         #expect(store.history.count == 100)
         try store.addHistory(store.history[0])
         #expect(store.history.count == 100)
+        let removedID = store.history[0].id
+        try store.removeHistory(removedID)
+        #expect(store.history.count == 99)
+        #expect(!store.history.contains { $0.id == removedID })
         try store.clearHistory()
         #expect(try LocalStore(directory: root).history.isEmpty)
+    }
+
+    @Test func testHistoryItemDictionaryLanguageBackwardCompatibility() throws {
+        let legacyJSON = Data(#"{"id":"1","createdAt":"2026-01-01T00:00:00Z","original":"苹果","translated":"**apple**\nn. 苹果","source":"zh-CN","target":"en","engine":"openai"}"#.utf8)
+        let legacy = try JSONDecoder().decode(HistoryItem.self, from: legacyJSON)
+        #expect(legacy.dictionaryLanguage == nil && legacy.definitionLanguage == nil)
+        let item = HistoryItem(original: "苹果", translated: "**apple**\nn. 苹果", source: "zh-CN", target: "en", engine: "openai", dictionaryLanguage: "en", definitionLanguage: "zh-CN")
+        let decoded = try JSONDecoder().decode(HistoryItem.self, from: JSONEncoder().encode(item))
+        #expect(decoded.dictionaryLanguage == "en" && decoded.definitionLanguage == "zh-CN")
     }
 }

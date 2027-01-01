@@ -16,7 +16,16 @@ final class UpdateService {
     private var staged: URL?
     private let settings: () -> AppSettings
     private let directory: URL
-    init(directory: URL, settings: @escaping () -> AppSettings) { self.directory = directory; self.settings = settings }
+    init(directory: URL, settings: @escaping () -> AppSettings) {
+        self.directory = directory; self.settings = settings
+        cleanup(keeping: nil)
+    }
+    private func cleanup(keeping preserved: URL?) {
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        for entry in entries where entry.standardizedFileURL != preserved?.standardizedFileURL {
+            try? FileManager.default.removeItem(at: entry)
+        }
+    }
     struct Release: Decodable {
         struct Asset: Decodable { let name: String; let browser_download_url: URL; let size: Int; let digest: String? }
         let tag_name: String
@@ -57,15 +66,22 @@ final class UpdateService {
             let archive = work.appendingPathComponent("update.zip")
             try FileManager.default.moveItem(at: download, to: archive)
             try await NativeProcess.run("/usr/bin/ditto", ["-x", "-k", archive.path, work.path])
+            try? FileManager.default.removeItem(at: archive)
             let bundleURL = work.appendingPathComponent("Glint.app")
             guard let bundle = Bundle(url: bundleURL), bundle.bundleIdentifier == "com.skywalker144.glint",
                   bundle.infoDictionary?["CFBundleShortVersionString"] as? String == version else { throw GlintError.message("更新包应用标识或版本不匹配") }
             try UpdateSignature.validate(bundleURL, replacing: Bundle.main.bundleURL)
+            cleanup(keeping: work)
             staged = bundleURL; ready = true; progress = 1; message = "新版 v\(version) 已下载"
         } catch { message = "检查或下载失败：" + error.localizedDescription }
     }
     func apply() {
         guard ready, let staged, let executable = Bundle.main.executableURL else { return }
+        let targetDir = Bundle.main.bundleURL.deletingLastPathComponent()
+        guard FileManager.default.isWritableFile(atPath: targetDir.path) else {
+            message = "当前应用目录无写入权限，请点击下载页面手动更新"
+            return
+        }
         do {
             let helper = staged.deletingLastPathComponent().appendingPathComponent("GlintInstaller")
             try FileManager.default.copyItem(at: executable, to: helper)

@@ -29,6 +29,14 @@ struct CaptureTextTests {
             .init(text: "Left column.", bounds: CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.04)),
             .init(text: "Right column.", bounds: CGRect(x: 0.6, y: 0.8, width: 0.3, height: 0.04))
         ]) == "Left column.\n\nRight column.")
+        #expect(OCRText.paragraphs([
+            .init(text: "这是首行缩进的段落第一行，", bounds: CGRect(x: 0.18, y: 0.8, width: 0.72, height: 0.04)),
+            .init(text: "第二行回到正常左边距继续正文。", bounds: CGRect(x: 0.1, y: 0.75, width: 0.8, height: 0.04))
+        ]) == "这是首行缩进的段落第一行，第二行回到正常左边距继续正文。")
+        let mixedSizes = (0..<12).map { index in
+            OCRLine(text: "L\(index)", bounds: CGRect(x: Double(index % 3) * 0.25, y: 0.9 - Double(index) * 0.03, width: 0.2, height: index.isMultiple(of: 2) ? 0.08 : 0.02))
+        }
+        #expect(!OCRText.paragraphs(mixedSizes).isEmpty)
     }
 
     @Test func captureCropUsesTopOriginPixelsAndCocoaScreenCoordinates() throws {

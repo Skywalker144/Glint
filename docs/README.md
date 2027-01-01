@@ -20,7 +20,7 @@
 - [原迁移路线评估](migration-feasibility.md)
 - [UI / UX 实现与验收索引](ui-ux-optimization.md)
 
-设置视觉参考 [affectUI Clean](https://github.com/flohoeller/affectui)，由原生 SwiftUI 实现；颜色、表面和交互样式以 [SettingsStyle.swift](../Sources/Glint/SettingsStyle.swift) 与 [Controls.swift](../Sources/Glint/Controls.swift) 为准。
+界面采用原生 macOS 语义色彩、系统强调色与同心连续圆角体系；令牌、表面和共用交互控件以 [Theme.swift](../Sources/Glint/Theme.swift)、[SettingsStyle.swift](../Sources/Glint/SettingsStyle.swift) 与 [Controls.swift](../Sources/Glint/Controls.swift) 为准。
 
 ## 验证
 

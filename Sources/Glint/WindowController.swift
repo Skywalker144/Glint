@@ -7,6 +7,8 @@ final class GlintPanel: NSPanel {
     override var canBecomeMain: Bool { true }
     fileprivate(set) var isTranslator = false
     var onEscape: () -> Void = {}
+    var onCopyShortcut: () -> Bool = { false }
+    var onCopyRawShortcut: () -> Bool = { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         guard isTranslator else { return super.constrainFrameRect(frameRect, to: screen) }
         let area = screen?.visibleFrame
@@ -32,6 +34,20 @@ final class GlintPanel: NSPanel {
         let top = min(max(frame.maxY, area.minY + height), area.maxY)
         return NSRect(x: x, y: top - height, width: width, height: height)
     }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isTranslator, event.charactersIgnoringModifiers?.lowercased() == "c" {
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if modifiers == .command {
+                if let textView = firstResponder as? NSTextView, textView.selectedRange().length > 0 {
+                    return super.performKeyEquivalent(with: event)
+                }
+                if onCopyShortcut() { return true }
+            } else if modifiers == [.command, .shift] {
+                if onCopyRawShortcut() { return true }
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
     override func cancelOperation(_ sender: Any?) { onEscape() }
     override func performClose(_ sender: Any?) { onEscape() }
     override func keyDown(with event: NSEvent) {
@@ -44,6 +60,8 @@ final class GlintWindowController: NSObject, NSWindowDelegate {
     let window: GlintPanel
     var pinned: () -> Bool = { false }
     var onFrameChanged: (CGRect) -> Void = { _ in }
+    var onShow: () -> Void = {}
+    var onHide: () -> Void = {}
     private var changingFrame = false
     private var pendingHeight: CGFloat?
     private var heightUpdateScheduled = false
@@ -74,6 +92,7 @@ final class GlintWindowController: NSObject, NSWindowDelegate {
             NotificationCenter.default.addObserver(self, selector: #selector(screenParametersChanged(_:)), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         }
     }
+    deinit { NotificationCenter.default.removeObserver(self) }
     func show(nearCursor: Bool = false) {
         if nearCursor {
             let mouse = NSEvent.mouseLocation
@@ -90,9 +109,14 @@ final class GlintWindowController: NSObject, NSWindowDelegate {
             window.place(window.frame)
         }
         NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); window.makeMain()
+        onShow()
     }
     @objc private func screenParametersChanged(_ notification: Notification) { window.place(window.frame) }
-    func hide() { window.orderOut(nil) }
+    func hide() {
+        let wasVisible = window.isVisible
+        window.orderOut(nil)
+        if wasVisible { onHide() }
+    }
     func fitHeight(_ value: CGFloat) {
         pendingHeight = value
         guard !heightUpdateScheduled else { return }

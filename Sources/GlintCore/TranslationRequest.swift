@@ -41,7 +41,7 @@ public struct TranslationRequest: Codable, Equatable, Sendable {
         let source = Language.valid(normalized) ? normalized : (Language.detect(original) ?? Language.guess(original))
         let target = options.semanticDirection
             ? (Language.detect(translated) ?? (source == options.primaryLanguage ? options.secondaryLanguage : options.primaryLanguage))
-            : (options.dict ? options.primaryLanguage : self.target)
+            : (options.dict ? (source == options.primaryLanguage ? options.secondaryLanguage : options.primaryLanguage) : self.target)
         return (source, target)
     }
     public static func resolve(_ text: String, settings s: AppSettings, overrides o: TranslationOverrides = .init()) throws -> Self {
@@ -56,7 +56,7 @@ public struct TranslationRequest: Codable, Equatable, Sendable {
         let dict = provider.isAI && (o.mode == .dict || (o.mode != .translate && forced.isEmpty && s.dictionaryMode && Language.isWord(text)))
         let semantic = source.isEmpty && forced.isEmpty && !dict && provider.isAI && Language.semantic(text, primary)
         return Self(engine: s.engine, config: s.providers[s.engine] ?? .init(), target: target, options: .init(
-            systemPrompt: dict ? (s.dictionaryPrompt.isEmpty ? Catalog.defaultDictionaryPrompt : s.dictionaryPrompt) : (forced.isEmpty ? s.systemPrompt : ""),
+            systemPrompt: dict ? (s.dictionaryPrompt.isEmpty ? Catalog.defaultDictionaryPrompt : s.dictionaryPrompt) : s.systemPrompt,
             forceTarget: !forced.isEmpty && !dict, forceSource: !source.isEmpty, dict: dict,
             dictionaryExtras: s.dictionaryExtras, semanticDirection: semantic,
             primaryLanguage: dict && (!source.isEmpty || !forced.isEmpty) ? target : primary,
