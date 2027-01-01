@@ -16,6 +16,7 @@ extension NSColor {
 enum Design {
     static let background = Color(nsColor: .windowBackgroundColor)
     static let surface = Color(nsColor: .controlBackgroundColor)
+    static let segmentActive = Color(nsColor: .adaptive(0xffffff, 0x34343a))
     static let subtle = Color.primary.opacity(0.05)
     static let hover = Color.primary.opacity(0.06)
     static let pressed = Color.primary.opacity(0.11)
@@ -97,24 +98,29 @@ struct GlintButtonStyle: ButtonStyle {
     @ViewState<Bool> private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
         let destructive = configuration.role == .destructive
+        let activeHover = enabled && hovering
+        let activePress = enabled && configuration.isPressed
         let foreground: Color = destructive
-            ? (hovering || configuration.isPressed ? Color.red : Color.red.opacity(0.85))
-            : (selected && accentSelected ? Design.accent : (selected || hovering || configuration.isPressed ? Theme.text : Theme.muted))
+            ? (activeHover || activePress ? Color.red : Color.red.opacity(0.85))
+            : (selected && accentSelected ? Design.accent : (selected || activeHover || activePress ? Theme.text : Theme.muted))
         let background: Color = destructive
-            ? (enabled && configuration.isPressed ? Color.red.opacity(0.16) : (enabled && hovering ? Color.red.opacity(0.1) : .clear))
+            ? Color.red.opacity(activePress ? 0.16 : activeHover ? 0.1 : 0)
             : (selected && accentSelected
-                ? Design.accent.opacity(enabled && configuration.isPressed ? 0.2 : 0.13)
-                : (enabled && configuration.isPressed ? Theme.pressed : selected || (enabled && hovering) ? Theme.hover : .clear))
+                ? Design.accent.opacity(activePress ? 0.2 : activeHover ? 0.16 : 0.13)
+                : Color.primary.opacity(activePress ? 0.12 : selected || activeHover ? 0.07 : 0))
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         configuration.label
             .foregroundStyle(foreground)
             .padding(.horizontal, horizontalPadding).padding(.vertical, verticalPadding)
-            .background(background, in: shape)
-            .contentShape(shape)
-            .scaleEffect(enabled && configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .background {
+                shape.fill(background)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: activeHover)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: activePress)
+            }
+            .scaleEffect(activePress && !reduceMotion ? 0.96 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: activePress)
             .opacity(enabled ? 1 : 0.35)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+            .contentShape(shape)
             .onHover { hovering = $0 }
     }
 }

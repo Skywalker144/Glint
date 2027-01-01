@@ -20,11 +20,16 @@ private struct VocabularyRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 11).padding(.vertical, 8)
-            .background(selected ? Design.accent.opacity(0.14) : (hovering ? Design.hover : .clear), in: shape)
-            .overlay(shape.strokeBorder(selected ? Design.accent.opacity(0.28) : .clear, lineWidth: 1))
-            .contentShape(shape)
+            .background {
+                ZStack {
+                    shape.fill(Design.accent.opacity(selected ? 0.14 : 0))
+                    shape.fill(Color.primary.opacity(!selected && hovering ? 0.06 : 0))
+                }
+            }
+            .overlay(shape.strokeBorder(Design.accent.opacity(selected ? 0.28 : 0), lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .contentShape(shape)
         .onHover { hovering = $0 }
     }
 }
@@ -36,6 +41,7 @@ struct VocabularyView: View {
     @ViewState<String?> private var selected: String?
     @ViewState<VocabularyEntry?> private var pendingRemoval: VocabularyEntry?
     @ViewState<Int> private var localFocusRevision = 0
+    @ViewState<Bool> private var searchFocused = false
     var filtered: [VocabularyEntry] {
         let query = search.precomposedStringWithCanonicalMapping.trimmed.lowercased()
         return model.vocabulary.filter { query.isEmpty || ($0.headword + "\n" + $0.translated).precomposedStringWithCanonicalMapping.lowercased().contains(query) }
@@ -62,8 +68,9 @@ struct VocabularyView: View {
                                     placeholder: "搜索单词或释义 (⌘F)",
                                     focusRevision: model.vocabularyFocusRevision + localFocusRevision,
                                     onSubmit: { if let entry = selectedEntry { model.openTranslation(entry.headword) } },
+                                    onFocusChange: { searchFocused = $0 },
                                     moveSelection: moveSelection
-                                ).modifier(FieldSurface())
+                                ).modifier(FieldSurface(active: searchFocused))
                                 ChoiceMenu(title: "排序方式", value: sort == "recent" ? "最近收藏" : "查询次数从高到低", selection: $sort) {
                                     Text("最近收藏").tag("recent"); Text("查询次数从高到低").tag("queries")
                                 }
@@ -104,7 +111,7 @@ struct VocabularyView: View {
                                         Button("在翻译窗打开") { model.openTranslation(entry.headword) }.buttonStyle(GlintButtonStyle())
                                         Spacer(minLength: 0)
                                         Button("取消收藏", role: .destructive) { pendingRemoval = entry }.buttonStyle(GlintButtonStyle())
-                                    }
+                                    }.font(.system(size: 12))
                                     SettingsDivider()
                                     RichText(text: entry.definition).fixedSize(horizontal: false, vertical: true)
                                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)

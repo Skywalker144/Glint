@@ -128,7 +128,10 @@ final class SelectionButton: NSButton {
     override func mouseExited(with event: NSEvent) { hovering = false; needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 4.5, dy: 4.5), xRadius: 9, yRadius: 9)
-        NSColor(isHighlighted ? Theme.pressed : hovering ? Theme.hover : Theme.card).setFill(); path.fill()
+        NSColor(Theme.card).setFill(); path.fill()
+        if isHighlighted || hovering {
+            NSColor(isHighlighted ? Theme.pressed : Theme.hover).setFill(); path.fill()
+        }
         NSColor.adaptive(0xbcbcc2, 0x66666e).setStroke(); path.lineWidth = 1; path.stroke()
         let attributes: [NSAttributedString.Key: Any] = [.font: font ?? .systemFont(ofSize: 16, weight: .semibold), .foregroundColor: NSColor.labelColor]
         let size = title.size(withAttributes: attributes)

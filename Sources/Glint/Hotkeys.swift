@@ -141,9 +141,12 @@ struct HotkeyRecorder: NSViewRepresentable {
         override func draw(_ dirtyRect: NSRect) {
             let focused = window?.firstResponder === self
             let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
-            let fill = focused ? NSColor.controlAccentColor.withAlphaComponent(0.08)
-                : (hovering ? NSColor.labelColor.withAlphaComponent(0.05) : NSColor.controlBackgroundColor)
-            fill.setFill(); path.fill()
+            NSColor.controlBackgroundColor.setFill(); path.fill()
+            if focused {
+                NSColor.controlAccentColor.withAlphaComponent(0.08).setFill(); path.fill()
+            } else if hovering {
+                NSColor.labelColor.withAlphaComponent(0.06).setFill(); path.fill()
+            }
             let stroke = focused ? NSColor.controlAccentColor.withAlphaComponent(0.75) : NSColor.labelColor.withAlphaComponent(hovering ? 0.16 : 0.11)
             stroke.setStroke()
             path.lineWidth = focused ? 1.5 : 1; path.stroke()

@@ -39,17 +39,27 @@ struct SettingsNavigationStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: Design.navRadius, style: .continuous)
+        let hoverAlpha: Double = selected ? 0 : (configuration.isPressed ? 0.1 : hovering ? 0.06 : 0)
         configuration.label
             .font(.system(size: 13, weight: selected ? .semibold : .medium))
             .foregroundStyle(selected ? Color.primary : SettingsPalette.secondary)
             .padding(.horizontal, 10).frame(height: 34)
-            .background(selected ? Design.accent.opacity(0.14) : (hovering || configuration.isPressed ? Design.hover : .clear), in: shape)
-            .overlay(shape.strokeBorder(selected ? Design.accent.opacity(0.28) : .clear, lineWidth: 1))
-            .contentShape(shape)
+            .background {
+                ZStack {
+                    shape.fill(Design.accent.opacity(selected ? 0.14 : 0))
+                    shape.fill(Color.primary.opacity(hoverAlpha))
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
+            }
+            .overlay {
+                shape.strokeBorder(Design.accent.opacity(selected ? 0.28 : 0), lineWidth: 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
+            }
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
+            .contentShape(shape)
             .onHover { hovering = $0 }
     }
 }

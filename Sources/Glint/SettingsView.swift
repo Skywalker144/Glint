@@ -132,7 +132,7 @@ struct SettingsView: View {
                     Text("偏好设置").font(.system(size: 11)).foregroundStyle(SettingsPalette.secondary)
                 }
                 Spacer(minLength: 0)
-            }.padding(.horizontal, 8).padding(.top, 12).background(WindowDragArea())
+            }.padding(.horizontal, 8).padding(.top, 12)
             VStack(spacing: 3) {
                 ForEach(SettingsPage.allCases) { page in
                     let selected = tab == page
@@ -152,7 +152,7 @@ struct SettingsView: View {
             Text("Glint v\(AppVersion.current)").font(.system(size: 10.5)).monospacedDigit()
                 .foregroundStyle(SettingsPalette.secondary)
                 .padding(.horizontal, 10).padding(.bottom, 6)
-        }.padding(12).frame(width: 188).background(SettingsPalette.sidebar)
+        }.padding(12).frame(width: 188).background(WindowDragArea()).background(SettingsPalette.sidebar)
     }
 
     func section(_ title: String, _ detail: String = "") -> some View {
@@ -199,7 +199,7 @@ struct SettingsView: View {
                             HStack(spacing: 6) {
                                 TextField("距离", value: model.binding(\.selectionPopupOptions.distance), format: .number).monospacedDigit().frame(width: 72).accessibilityLabel("显示距离")
                                 Stepper("", value: model.binding(\.selectionPopupOptions.distance), in: 0...100, step: 2).labelsHidden()
-                                Text("px").font(.system(size: 11)).foregroundStyle(SettingsPalette.secondary).frame(width: 22, alignment: .leading)
+                                Text("px").font(.system(size: 11)).foregroundStyle(SettingsPalette.secondary).frame(width: 22, alignment: .leading).opacity(model.settings.selectionPopup ? 1 : 0.45)
                             }
                         }
                         SettingsDivider()
@@ -207,10 +207,10 @@ struct SettingsView: View {
                             HStack(spacing: 6) {
                                 TextField("延迟", value: model.binding(\.selectionPopupOptions.delayMs), format: .number).monospacedDigit().frame(width: 72).accessibilityLabel("出现延迟")
                                 Stepper("", value: model.binding(\.selectionPopupOptions.delayMs), in: 0...2000, step: 20).labelsHidden()
-                                Text("ms").font(.system(size: 11)).foregroundStyle(SettingsPalette.secondary).frame(width: 22, alignment: .leading)
+                                Text("ms").font(.system(size: 11)).foregroundStyle(SettingsPalette.secondary).frame(width: 22, alignment: .leading).opacity(model.settings.selectionPopup ? 1 : 0.45)
                             }
                         }
-                    }.disabled(!model.settings.selectionPopup).opacity(model.settings.selectionPopup ? 1 : 0.45)
+                    }.disabled(!model.settings.selectionPopup)
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
@@ -479,8 +479,10 @@ struct SettingsView: View {
                 HStack(spacing: 10) {
                     Button("检查更新") { Task { await model.update?.check() } }.disabled(model.update?.checking == true || model.update?.downloading == true)
                     if model.update?.ready == true { Button("重启以更新") { model.update?.apply() } }
-                    Link("GitHub 仓库 ↗", destination: URL(string: AppVersion.repository)!)
-                    if let update = model.update, !update.latest.isEmpty { Link("下载页面 ↗", destination: URL(string: update.releaseURL)!) }
+                    Button("GitHub 仓库 ↗") { if let url = URL(string: AppVersion.repository) { NSWorkspace.shared.open(url) } }
+                    if let update = model.update, !update.latest.isEmpty, let url = URL(string: update.releaseURL) {
+                        Button("下载页面 ↗") { NSWorkspace.shared.open(url) }
+                    }
                     Spacer(minLength: 0)
                 }
                 if let update = model.update, update.downloading {

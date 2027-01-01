@@ -146,4 +146,34 @@ struct NativeTests {
         #expect(parts.count == 5)
         #expect(parts.allSatisfy { $0.count <= 190 && !$0.isEmpty })
     }
+    @Test func testSelectionButtonRemainsOpaqueOnHoverAndPress() throws {
+        _ = NSApplication.shared
+        let button = SelectionButton(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
+        let event = try #require(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        func cornerAlpha(appearance: NSAppearance.Name) throws -> CGFloat {
+            button.appearance = NSAppearance(named: appearance)
+            let rep = try #require(button.bitmapImageRepForCachingDisplay(in: button.bounds))
+            button.cacheDisplay(in: button.bounds, to: rep)
+            return try #require(rep.colorAt(x: rep.pixelsWide / 4, y: rep.pixelsHigh / 4)).alphaComponent
+        }
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            button.isHighlighted = false
+            button.mouseExited(with: event)
+            #expect(try cornerAlpha(appearance: appearance) > 0.99)
+            button.mouseEntered(with: event)
+            #expect(try cornerAlpha(appearance: appearance) > 0.99)
+            button.isHighlighted = true
+            #expect(try cornerAlpha(appearance: appearance) > 0.99)
+        }
+    }
+    @Test func testDarkModeActiveSegmentIsElevatedAboveBackground() throws {
+        let appearance = try #require(NSAppearance(named: .darkAqua))
+        var backgroundBrightness: CGFloat = 0
+        var segmentBrightness: CGFloat = 0
+        appearance.performAsCurrentDrawingAppearance {
+            backgroundBrightness = NSColor(Theme.background).usingColorSpace(.sRGB)?.brightnessComponent ?? 0
+            segmentBrightness = NSColor(Design.segmentActive).usingColorSpace(.sRGB)?.brightnessComponent ?? 0
+        }
+        #expect(segmentBrightness > backgroundBrightness)
+    }
 }

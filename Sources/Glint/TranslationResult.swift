@@ -186,16 +186,19 @@ struct TranslationResult: View {
                     IconButton(symbol: "stop", label: "停止翻译", action: model.stop)
                 }
                 Button(action: model.toggleFavorite) {
-                    Image(systemName: model.isFavorite ? "star.fill" : "star")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(model.isFavorite ? Color.orange : Theme.muted)
-                        .frame(width: 24, height: 24)
+                    Group {
+                        if model.isFavorite { Image(systemName: "star.fill").foregroundStyle(Color.orange) }
+                        else { Image(systemName: "star") }
+                    }
+                    .font(.system(size: 13, weight: .regular))
+                    .frame(width: 24, height: 24)
                 }
                 .buttonStyle(GlintButtonStyle(selected: model.isFavorite, horizontalPadding: 0, verticalPadding: 0))
                 .help(model.isFavorite ? "取消收藏" : "收藏到生词本")
                 .accessibilityLabel(model.isFavorite ? "取消收藏" : "收藏到生词本")
                 .disabled(!model.canCopyResult || model.currentEntry == nil)
                 CopyButton(title: "复制", text: { NativeMarkdown.plainText(model.output) }, externalPulse: model.copyPulse)
+                    .font(.system(size: 12))
                     .help("复制纯文本 (⌘C) · 复制 Markdown (⇧⌘C)")
                     .disabled(!model.canCopyResult)
             }.frame(height: TranslatorLayout.footerHeight).padding(.horizontal, TranslatorLayout.inset).accessibilityIdentifier("translation-actions")

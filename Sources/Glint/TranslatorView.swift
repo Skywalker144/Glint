@@ -70,27 +70,14 @@ struct TranslatorView: View {
     }
     private var modeSwitcher: some View {
         let outerShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        let pillShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         return HStack(spacing: 2) {
-            modeButton("词典", selected: model.displayMode == .dict, pillShape: pillShape) { model.translate(mode: .dict) }
+            ModeSegmentButton(title: "词典", selected: model.displayMode == .dict) { model.translate(mode: .dict) }
                 .disabled(!model.supportsDictionary).help(model.supportsDictionary ? "查询词典" : "词典需要 AI 翻译引擎")
-            modeButton("翻译", selected: model.displayMode == .translate, pillShape: pillShape) { model.translate(mode: .translate) }
+            ModeSegmentButton(title: "翻译", selected: model.displayMode == .translate) { model.translate(mode: .translate) }
         }
         .padding(2)
         .background(Design.subtle, in: outerShape)
         .overlay(outerShape.strokeBorder(Design.border, lineWidth: 1))
-    }
-    private func modeButton(_ title: String, selected: Bool, pillShape: RoundedRectangle, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 12, weight: selected ? .medium : .regular))
-                .foregroundStyle(selected ? Theme.text : Theme.muted)
-                .frame(width: 40, height: 22)
-                .background(selected ? Design.surface : .clear, in: pillShape)
-                .overlay(pillShape.strokeBorder(selected ? Design.border : .clear, lineWidth: 0.5))
-                .contentShape(pillShape)
-        }
-        .buttonStyle(.plain)
     }
     @ViewBuilder func languageMenu(source isSource: Bool) -> some View {
         let selected = isSource ? model.overrides.source : model.overrides.target
@@ -111,5 +98,37 @@ struct TranslatorView: View {
             Divider()
             ForEach(Catalog.languages) { Text($0.label).tag($0.code) }
         }.help((isSource ? "原文语言：" : "译文语言：") + Language.label(selected.isEmpty ? detected : selected))
+    }
+}
+
+private struct ModeSegmentButton: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState<Bool> private var hovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let activeHover = enabled && hovering && !selected
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: selected ? .medium : .regular))
+                .foregroundStyle(selected || activeHover ? Theme.text : Theme.muted)
+                .frame(width: 40, height: 22)
+                .background {
+                    ZStack {
+                        if selected { shape.fill(Design.segmentActive) }
+                        shape.fill(Color.primary.opacity(activeHover ? 0.05 : 0))
+                    }
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: activeHover)
+                }
+                .overlay(shape.strokeBorder(Color.primary.opacity(selected ? 0.12 : 0), lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.35)
+        .contentShape(shape)
+        .onHover { hovering = $0 }
     }
 }

@@ -39,8 +39,8 @@ struct HistoryCard: View {
                 CopyButton(title: "复制译文", text: { NativeMarkdown.plainText(item.translated) })
                 Button("重新翻译", action: retranslate)
                 Button(role: .destructive, action: remove) {
-                    Image(systemName: "trash").font(.system(size: 11.5)).frame(width: 22, height: 22)
-                }.help("删除此记录").accessibilityLabel("删除此记录")
+                    Image(systemName: "trash").font(.system(size: 11.5)).frame(width: 24, height: 24)
+                }.buttonStyle(GlintButtonStyle(horizontalPadding: 0, verticalPadding: 0)).help("删除此记录").accessibilityLabel("删除此记录")
             }.font(.system(size: 11.5)).buttonStyle(GlintButtonStyle()).padding(.leading, -7)
         }.padding(Design.cardPadding).background(SettingsPalette.card, in: shape)
             .overlay(shape.strokeBorder(SettingsPalette.border, lineWidth: 1))
